@@ -44,10 +44,11 @@ src/
     ui/                   # Button, Card, Tabs, Select, …
   hooks/
     use-web-midi.ts       # MIDIAccess, output select, send (no SysEx here)
-    use-device-memory.ts  # SysEx session, read/write memory, save names & presets
+    use-device-memory.ts  # React adapter: MIDI access, ports, UI state around Ml10xSession
   lib/
     ml10x-map.ts          # published PC/CC encode helpers
     ml10x-memory.ts       # SysEx framing, parse, build preset/settings payloads
+    ml10x-session.ts      # transport-agnostic conversation: read, load, save, read-back verify
     connection-layout.ts  # auto-layout for board nodes
     board-layout.ts       # saved arrangement shape (positions, bench, revision)
     board-layout-store.ts # browser cache plus sync with /api/layouts
@@ -84,13 +85,15 @@ Used by the Loops tab. Channel is 1–16 (stored in `localStorage`, overwritten 
 
 Loop CCs only affect the **current simple** preset, and only loops that are in that chain. Messages without an open output are logged as not sent (“Held” behavior in the UI).
 
-### 2. Editor SysEx session (`ml10x-memory.ts` + `use-device-memory.ts`)
+### 2. Editor SysEx session (`ml10x-memory.ts` + `ml10x-session.ts` + `use-device-memory.ts`)
 
 Manufacturer `00 21 24`, **model `7`**. Enter/leave session, select bank/preset, request parameter blocks, parse replies (7-bit length + XOR checksum). Used to:
 
 - Read firmware, UUID, MIDI channel, globals, connector names, preset names and routing bodies
 - Write connector names, spillover, and device globals (`saveConnectorNames` → `buildControllerSettings`)
 - Write a preset’s name and connections (`savePreset` / `buildPreset`), then read that preset back before calling it saved
+
+`ml10x-session.ts` owns the message order, waits, memory snapshot, and the read-back comparison, behind a `send(bytes)` transport and an injectable clock. `use-device-memory.ts` is the React adapter: it asks the browser for MIDI, picks ports, feeds replies into the session, and maps results to UI copy. The session is tested with a fake transport and fake clock in `ml10x-session.test.ts`; `ml10x-wire.test.ts` pins the outbound frames.
 
 This path needs SysEx permission in the browser. It is **not** the published MC controller `0x70` API and **not** the MC8 Pro community SDK.
 
