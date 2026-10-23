@@ -252,6 +252,29 @@ describe("ML10X session", () => {
     assert.deepEqual(sent.at(-1), buildRequest(selectBank(2)));
   });
 
+  it("keeps a requested bank's names when the reply names another bank", async () => {
+    const responder: Responder = (bytes, session) => {
+      if (equal(bytes, buildRequest(ENTER_SESSION))) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (equal(bytes, buildRequest(MEMORY_REQUESTS[0]))) {
+        session.receive(SETTINGS);
+        session.receive(namesFor(0, { 3: "Clean" }));
+        session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        return;
+      }
+      if (equal(bytes, buildRequest(selectBank(2)))) {
+        session.receive(namesFor(0, { 1: "A" }));
+      }
+    };
+    const { session } = setup(responder);
+    await session.readAll();
+    const result = await session.loadBank(2);
+    assert.deepEqual(result, { ok: true, named: 1, connections: null });
+    assert.equal(session.memory.presets.find((item) => item.bank === 2 && item.preset === 1)?.name, "A");
+  });
+
   it("reports no-names when a bank select is not answered", async () => {
     const { session } = setup(connectedResponder());
     await session.readAll();

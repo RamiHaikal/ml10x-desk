@@ -19,6 +19,7 @@ import {
   cleanPresetName,
   emptyMemory,
   keepOpenBankNames,
+  mergeBankNames,
   presetNeedsAdvanced,
   remember,
   sameConnectionSet,
@@ -262,7 +263,13 @@ export class Ml10xSession {
     this.handler = (message) => {
       lastMessageAt = this.clock.now();
       const [kind, sub] = message.functions;
-      if (kind === 6 && sub === 2) sawNames = true;
+      if (kind === 6 && sub === 2) {
+        sawNames = true;
+        // The reply can name a different bank than the one requested; keep the
+        // requested bank's list, as the desk has always done for a bank load.
+        this.state = mergeBankNames(this.state, bank, message.fields);
+        this.emit();
+      }
     };
     try {
       this.transport.send(buildRequest(selectBank(bank)));
