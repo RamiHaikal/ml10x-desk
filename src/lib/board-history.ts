@@ -4,7 +4,8 @@ export type BoardPoint = { x: number; y: number };
 
 /** One visited arrangement of the preset board. */
 export type BoardSnapshot = {
-  connections: Connection[];
+  /** The board's draft wiring is read-only upstream; history only needs to read it. */
+  connections: readonly Connection[];
   positions: Record<number, BoardPoint>;
   benched: number[];
 };

@@ -4,7 +4,7 @@ import { appendSharedPresetRevision, readSharedPresetRevisions } from "@/lib/ped
 import { cleanPresetName } from "@/lib/ml10x-memory";
 import { connectionsFromUnknown } from "@/lib/preset-revision";
 
-function presetIndex(value: unknown) {
+function presetIndex(value: unknown): value is number {
   return typeof value === "number" && isLayoutIndex(value);
 }
 

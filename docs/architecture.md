@@ -192,6 +192,8 @@ npm run lint
 npm run build
 ```
 
+`npm run build` type-checks the app, so `tsconfig.json` keeps `allowImportingTsExtensions` on: the Node test runner imports modules as `./name.ts`, and those imports also appear in bundled modules. `npm run lint` reports the React Compiler rules (`react-hooks/refs`, `set-state-in-effect`, `immutability`, `preserve-manual-memoization`) as warnings because the compiler is not enabled; those reports are the work to do before turning it on.
+
 ## Doc maintenance
 
 When behavior, APIs, storage, tabs, or protocol assumptions change, update this file and any other docs that would mislead the next agent. See `.cursor/rules/keep-docs-current.mdc`.

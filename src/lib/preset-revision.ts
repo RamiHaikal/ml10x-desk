@@ -12,7 +12,7 @@ export type PresetRevision = {
   connections: Connection[];
 };
 
-function jack(value: unknown) {
+function jack(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 13;
 }
 

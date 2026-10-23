@@ -11,9 +11,8 @@ import {
 /** Advanced presets keep at most 48 wires. A random board stays inside that. */
 const CONNECTION_LIMIT = 48;
 
-const INPUTS = BOARD_GROUPS.filter((group) => isInputGroup(group));
-const OUTPUTS = BOARD_GROUPS.filter((group) => isOutputGroup(group));
-const LOOPS = BOARD_GROUPS.filter((group) => !isInputGroup(group) && !isOutputGroup(group));
+const INPUTS: readonly number[] = BOARD_GROUPS.filter((group) => isInputGroup(group));
+const LOOPS: readonly number[] = BOARD_GROUPS.filter((group) => !isInputGroup(group) && !isOutputGroup(group));
 
 const SINKS: Array<{ output: number; sumSlot: 0 | 1 }> = [
   { output: 2, sumSlot: 0 },
@@ -149,7 +148,7 @@ function pushWire(connections: readonly Connection[], from: number, to: number, 
   if (isOutputGroup(to)) connection.sumSlot = sumSlot === 1 ? 1 : 0;
   const next = withConnection(connections, connection, CONNECTION_LIMIT);
   if (next === connections) return null;
-  return next;
+  return [...next];
 }
 
 /** One sink per chain, covering both output jacks and one trail sum. */
