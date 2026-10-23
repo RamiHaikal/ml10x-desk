@@ -1,0 +1,197 @@
+# ML10X desk — architecture
+
+Independent Next.js app for Rami Haikal’s Morningstar ML10X. It speaks the published PC/CC map for live control and an recovered editor SysEx session (model id `7`) to read and write device memory. It does **not** copy Morningstar’s editor, assets, or wording.
+
+Work on Rami’s computer with the pedal plugged in. Cloud / remote agents cannot use Web MIDI against his hardware.
+
+## Product surface (UI)
+
+Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style field that switches among four synth-software skins (Wavetable, Neon, Faceplate, Phosphor). The choice is stored in `localStorage` and applied before first paint. That tab stays available before Connect. **Connect** covers the desk with a loading overlay, reads the pedal, and opens Edit presets on the preset the unit is already using. Loops and Controller settings stay locked until that preset is on screen. The overlay then lifts.
+
+| Tab | Role |
+| --- | --- |
+| **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal and used for live PC/CC; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
+| **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The Presets workspace fills the viewable screen; the list and the board scroll inside it. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
+| **Loops** | Live CC engage / bypass / toggle for loops A–E tip/ring and all-loops (simple presets only) |
+| **Controller settings** | Device options (MIDI channel, Device ID, Input split, Loop bypass panel), connector names, loop short/send/return names, per-connector spillover, “Name on board”, stereo links on loops A–E, and pedal photos. Firmware and UUID stay read-only. Sticky Save shows dirty chips for pedal vs photos/links; device options, names, and spillover write to the pedal, library to SQLite. Name on board applies immediately (localStorage). Changing MIDI channel also updates the live PC/CC channel preference. |
+| **App settings** | Style field for the four synth skins. The choice is local to this browser and does not need a pedal connection. |
+
+`PedalConnection` wraps the desk: when an output is **ready** (Connect on the Connect tab) it opens a SysEx session, reads settings, the current bank’s names, and the active preset’s routing. The desk switches to Edit presets under the overlay and drops the overlay only once that preset’s board is visible. The session stays open until disconnect or page hide. `useWebMidi` probes ports on mount (`listed` / `empty`) so the dropdown is filled before Connect; Disconnect returns to `listed` without dropping MIDI access.
+
+## Stack
+
+- **Next.js 16** (App Router), **React 19**, **Tailwind 4**, **Base UI / shadcn-style** components under `src/components/ui/`
+- Dev server: `npm run dev` → `http://127.0.0.1:4179` (also bound `0.0.0.0`). `allowedDevOrigins` includes `127.0.0.1` so hydration works when the host in the URL is not `localhost`.
+- Tests: Node’s built-in test runner (`npm test`) on pure modules under `src/lib/*.test.ts`
+- Server-only persistence: Node `node:sqlite` → `data/ml10x-desk.sqlite` for the shared pedal library
+
+## Folder map
+
+```
+src/
+  app/
+    page.tsx              # Desk
+    layout.tsx            # fonts, metadata, synth-theme boot script
+    globals.css           # synth skin tokens (data-synth)
+    api/pedals/route.ts   # GET/PUT pedal library (SQLite)
+    api/layouts/route.ts  # GET/PUT board arrangements (same SQLite file)
+  components/
+    desk.tsx              # tabs, PC/CC live controls, MIDI log
+    synth-theme-bar.tsx   # Style field on App settings
+    device-memory.tsx     # PedalConnection, PresetLibrary, ControllerSettings, connector cards
+    connection-board.tsx  # zoomable routing graph for a preset
+    pedal-picker.tsx      # assign pedals / generic photos to connectors
+    ui/                   # Button, Card, Tabs, Select, …
+  hooks/
+    use-web-midi.ts       # MIDIAccess, output select, send (no SysEx here)
+    use-device-memory.ts  # SysEx session, read/write memory, save names & presets
+  lib/
+    ml10x-map.ts          # published PC/CC encode helpers
+    ml10x-memory.ts       # SysEx framing, parse, build preset/settings payloads
+    connection-layout.ts  # auto-layout for board nodes
+    board-layout.ts       # saved arrangement shape (positions, bench, revision)
+    board-layout-store.ts # browser cache plus sync with /api/layouts
+    board-selection.ts    # marquee / multi-drag helpers
+    stereo-link.ts        # tip/ring stereo pairing for the board UI
+    pedal-library.ts      # in-browser store + hydrate/flush to API
+    pedal-database.ts     # SQLite schema read/write
+    pedal-playground.ts   # optional Pedal Playground catalog fetch
+    channel-preference.ts # localStorage MIDI channel
+    synth-theme.ts        # synth skin ids and localStorage choice
+    connection-names.ts   # which connector names show on the board
+    generic-photos.ts     # local stock images under public/generics/
+  types/
+    node-sqlite.d.ts
+data/
+  ml10x-desk.sqlite       # pedal library and board arrangements (created at runtime)
+docs/                     # this documentation set
+public/generics/          # stock pedal/jack images
+```
+
+## Two MIDI paths
+
+### 1. Live PC/CC (`ml10x-map.ts` + `use-web-midi.ts`)
+
+Used by the Loops tab. Channel is 1–16 (stored in `localStorage`, overwritten when SysEx reports the unit’s channel or when Controller settings saves a channel 1–16). It is not editable on the Connect tab; edit it under Controller settings (0 = Ignore MIDI on the pedal). Choosing a preset on Edit presets uses the editor session.
+
+| Action | Message |
+| --- | --- |
+| All loops engage/bypass | CC 4, 127 / 0 |
+| Loop engage/bypass | CC 10–19 |
+| Loop toggle | CC 20–29 |
+
+`ml10x-map.ts` still encodes bank select (CC 0), program change, scroll (CC 5/6), and mute (CC 7/8/9). The desk has no controls for those.
+
+Loop CCs only affect the **current simple** preset, and only loops that are in that chain. Messages without an open output are logged as not sent (“Held” behavior in the UI).
+
+### 2. Editor SysEx session (`ml10x-memory.ts` + `use-device-memory.ts`)
+
+Manufacturer `00 21 24`, **model `7`**. Enter/leave session, select bank/preset, request parameter blocks, parse replies (7-bit length + XOR checksum). Used to:
+
+- Read firmware, UUID, MIDI channel, globals, connector names, preset names and routing bodies
+- Write connector names, spillover, and device globals (`saveConnectorNames` → `buildControllerSettings`)
+- Write a preset’s name and connections (`savePreset` / `buildPreset`), then read that preset back before calling it saved
+
+This path needs SysEx permission in the browser. It is **not** the published MC controller `0x70` API and **not** the MC8 Pro community SDK.
+
+Protocol survey and gaps: [morningstar-protocol.md](morningstar-protocol.md). Implementation detail lives in `ml10x-memory.ts` comments and tests.
+
+### Preset connection message
+
+`buildPreset` updates the preset that is already open. The preset number is not in the message. Length bytes stay 0, matching the other editor messages from `buildMessage`. `savePreset` selects that bank and preset first, then sends the update.
+
+- **Simple:** function `[6, 0, 127]`. The third byte is 127 because that is the Save. A 0 only changes the open view and is discarded when the preset is loaded again. A kept connection is stored under its source group as `[from, to, engaged ? 0 : 1]` (`0` engaged, `1` bypassed). A connection that starts at the input ring uses field 0 and a leading `1`, the same field the input tip uses. Each loop or output group that is not in the chain is cleared with `[group, 127]`.
+- **Advanced:** function `[6, 2, 127]`. Field id is the destination jack. Data bytes are the sources. Jacks with no sources are omitted. Direction is source → fed jack. Simple direction is upstream → downstream. Output tip/ring **main** (normalize) uses fields 2/3; the **trail/sum** companion uses fields **14/15** (same split the official editor writes). `sumSlot` 0 ↔ field 2 or 3; `sumSlot` 1 ↔ field 14 or 15. Do not fill empty advanced jacks with `[127]`: that save crashed the unit and made it restart.
+- Tip trails and ring trails are included when the desk already stored them. Field 32 is the preset name: up to 12 printable ASCII characters, the length the unit displays. Save sends the name from the Edit presets Name field, including when only the name changed. A simple update also sends the advanced flag as 0.
+- Save upgrades to the advanced message when the draft needs it (`presetNeedsAdvanced`): any trail sum slot, a split (two outs from one jack), or a merge (two ins into one jack). A simple Save only stores one outgoing link per source, so a second Output sum feed would otherwise be dropped on the pedal.
+
+`savePreset` then selects the preset again and compares the reply with the draft. It does not mark the preset saved just because `send` returned.
+
+| Reply | UI |
+| --- | --- |
+| Connections match the draft, and the reply’s name matches or the reply omits the name | “Saved this preset on the pedal.” The preset list shows the name that was written. |
+| Connections match, and the reply includes a different name | “Saved the connections. The pedal kept the previous name.” |
+| No open session, busy, or the preset was never read | “Connect the pedal to store this preset on it.” |
+| No body comes back, or the body still has the old connections | “The pedal still has the previous connections.” The draft stays so Save can be tried again. |
+
+A simple preset stops at 16 connections. An advanced preset stops at 48. Duplicate and self connections are ignored. Confirmed on the unit: a deleted connection stays gone after Save and a reload.
+
+A successful Save stores the name and wiring it replaced in `preset_revisions` (`data/ml10x-desk.sqlite`), up to 20 rows per bank and preset. A Save that only changes the preset name is kept. A second Save that replaces the same name and the same wiring does not add another row. **Earlier saves**, beside Save, lists those rows with the name, the time, and the connection count. Choosing one puts that name in the name field and that wiring on the board, and leaves the cards where they are. Save writes it to the pedal. That restore is one undoable edit. The list remains after a reload or a preset change.
+
+## Connection board
+
+Rendered on Edit presets once that preset’s body has been read, including a body with no connections. The board fills the height left in the Presets workspace, and the reserve bench and grid scroll inside that area. Wire positions are measured when the board has a real size, including the first time Connect reveals it. A measurement taken while the presets panel is still hidden is ignored and taken again when the board appears. Edits stay in a draft until Save. The Name field above the board is that same kind of draft: it edits the open preset’s name, and Save writes it with the wiring. On-screen copy stays minimal: **Undo** / **Redo**, a **Solid engaged · Dashed bypassed** legend next to **Arrange by signal path** / **Send unconnected to bench** / **Randomize all** / **Randomize selected** / **Clear connections**, plus load/error/save status. How-to (drag ports, bench, Output main/trail) is not spelled out in the UI — port `title` tooltips cover main vs trail.
+
+- Every jack exists as a card: Input tip/ring, A–E tip/ring, Output tip/ring. A stereo link draws the tip and ring as one card with L and R ports. Input cards have only an out port (nothing feeds into them). Output cards have no out port — only two in ports for the jack’s summing circuit: **main** (merge icon, signals on this input are averaged) and **trail** (waveform icon, second sum input for spillover or a level boost). Dropping a wire onto either port sets `sumSlot` 0 or 1 on that connection.
+- Jacks that are in the preset sit on the board in columns, sources on the left. Jacks that are not start on the **reserve bench** — a vertical column to the left of the board, one pedal per row (dashed cards, no ports). Drag a bench card onto the board to place it; drop an unconnected board card on the bench to park it. The dotted grid fills the visible board, so that drop lands anywhere in the panel. Placing a card beyond the pedals already there grows the grid, and the panel scrolls. **Arrange by signal path** places connected cards left-to-right, packs the columns tight (each column is as wide as its widest card plus a 56 px wire gap; stacked cards sit 16 px apart), and shifts each card so its signal port (not the card’s top corner) sits on one horizontal rail — a taller pedal moves up so its jack lines up with a shorter one. A second card in the same column stacks under the first. Dragging always moves only the card you grabbed. **Send unconnected to bench** moves every unused card off the board in one step. Connected cards cannot be benched.
+- **Add** a connection by dragging from a right-hand dot onto another card. That appends `{ from, to, engaged: true }` (and `sumSlot` when the target is an Output).
+- **Reconnect** by dragging the handle in the gap near either end of a wire (handles sit under cards so they do not block pedal moves): destination end retargets the input, source end changes the output. Drop on a valid port to replace that wire; drop on empty space to cancel.
+- **Remove** by hovering near the curve until **×** appears at the middle, then clicking ×. While a wire is traced, **×** stays on that wire only — overlapping arrows do not show their own. **Clear connections** drops every wire in one step and leaves the cards where they are. Solid arrows are engaged. Dashed arrows are bypassed.
+- **Trace** a connection by clicking its arrow (the pointer changes on the shaft; the ends stay the reconnect handles). That wire draws on top, thicker, with a halo, and a label at the middle names both ends. The other wires fade, and cards that are not on that wire fade too. The source card is marked **From** (blue) and the destination **To** (amber); a stereo card that is both ends reads **From · To**. The two jacks enlarge in those colors. On an Output, the label and the legend line add **main** or **trail**. The legend line also names the two ends while a wire is traced. **×** stays visible on the traced wire and is hidden on every other wire. Click that arrow again, click empty grid, press Escape, or click a card to clear it. Dragging that starts on an arrow does not marquee-select cards. Tracing is not an edit.
+- **Pedal connections** open in a panel floating over the right side of the board when one card is selected, on the board or the reserve bench. The board keeps its width. The panel lists every wire **to** that pedal and every wire **from** it under two headings, **To this pedal** (amber) and **From this pedal** (blue), set larger than the rows beneath them. Each row names the other jack, engaged or bypassed, and main or trail when the wire lands on an Output. A route that appears more than once — the same source, destination, and Output sum input — is marked **Duplicate** on every copy. Engaged and bypassed copies of that route still count. Main and trail do not. A stereo card notes which side the wire uses. Click a row to trace that wire; the panel stays open. The × beside that name removes the wire. That removal is an undoable edit, and the panel stays on the same pedal. A marquee that selects several cards does not open the panel. Close it with the panel’s ×, Escape, or a click on empty grid. Opening the panel is not an edit.
+- **Randomize all** replaces the draft with a new routing that uses every loop, plus both inputs and both outputs. **Randomize selected** does the same using only the selected loop cards, including cards on the reserve bench, and parks every loop that was not selected. A stereo card brings both of its jacks. The button stays disabled until at least one loop is selected. Every path starts at an input and ends at an output: both inputs feed the chain, both outputs are fed, and every loop that was drawn sits between them. The roll adds splits, merges, and at least one trail sum input, so Save writes the advanced message. Each pair of jacks is linked once: an Output’s main and trail inputs never both take a wire from the same jack. A roll is kept only when no loop’s return can reach that loop’s send through the matrix switch. Ties on one sum input are undirected; main and trail stay separate nodes. The same test is repeated with each loop shorted in turn, so a parallel split that would howl if one branch were bypassed is discarded too. When Controller settings has Input split on, the two inputs are one source for that test. The cards that were drawn are packed the same way as **Arrange by signal path**: inputs on the left, outputs on the right, columns tight, signal ports on one rail. Nothing is written to the pedal until Save. Undo restores the previous wires and arrangement in one step.
+- **Move** a card by dragging it. Each drag moves only that card, and it can pass the cards around it. Click a card to select it. Shift-click adds or removes that card, on the board or the reserve bench. Drag on empty grid to marquee-select; hold Shift while dragging to add those cards to the selection. A plain click on empty grid clears the selection.
+- **Zoom** is 50–200% in steps of 25, default 100%, from the magnifier at the top right of the board. The level lasts for the visit only.
+- **Undo** and **Redo** walk edits from this visit: wires added, removed, or reconnected, **Clear connections**, **Randomize all**, **Randomize selected**, card moves, bench transfers, **Arrange by signal path**, **Send unconnected to bench**, and restoring an earlier save. The floor is the board when the preset was opened. Undo can walk back past a Save to that floor; the board is unsaved again, and another Save writes the restored wiring to the pedal. Redo stops at the newest edit on the current branch. A successful Save leaves the stack in place, including edits from before that Save and any that were still ahead of it. An edit after Undo drops the abandoned redo branch. A failed Save leaves the stack as it was. Ctrl+Z undoes; Ctrl+Y or Ctrl+Shift+Z redoes (Cmd on a Mac). The shortcuts are ignored while a text field is focused. Zoom, marquee selection, and tracing a wire are not edits. Switching presets, or changing a stereo link, starts a fresh history. History lasts for the visit.
+- Board positions and which cards are on the bench are stored per bank and preset in `data/ml10x-desk.sqlite` (`connection_layouts`). The browser keeps a copy under `ml10x-desk.connection-layout.v3.{bank}.{preset}` so the board can draw before that read returns. On open, the higher revision wins. A copy saved before revisions existed is uploaded when the database has none, and it replaces the database row when its positions differ. Older `v2` position-only keys are read once and treated as “bench every unused jack”. Nothing is written to the pedal.
+- “Name on board” and “Spillover” on a Controller settings card are switch toggles (not checkboxes). Name on board hides that connector’s name overlay on the preset board and applies immediately; the hidden ids live in `ml10x-desk.connection-name-hidden`. A card with no photo still shows its name, because that label is the card.
+- “Spillover” is the global connector spillover flag (SysEx field 33). The pedal stores `[high, low]` where the 14-bit value is `(high << 7) | low` and bit N is connector id N. The desk reads that on connect, edits loop connectors A–E tip/ring (ids 0–9, same surface as the official editor), and writes the mask with names on Save. Input/Output cards do not show the control. The control appears only when the pedal included field 33 in the reply; otherwise a short note explains why. Per-preset Output Spillover is separate (`tipTrails` / `ringTrails`).
+- Controller settings opens with firmware/UUID (read-only) and editable **Device options**: MIDI channel (0–16, 0 = Ignore MIDI), Device ID (0 = Omni, 1–16), Input split (On/Off), Loop bypass panel (On/Off). Those map to SysEx fields 32, 34, 35, and 36. Below that, Input and Output sit in two sections, then loops as five letter columns (A–E) with tip and ring stacked in each column so all loops fit in one desktop row. Each loop jack edits **Name** (16 characters, field id = connector id), **Short** (2 characters, field id + 48), **Send** (16 characters, field id + 64), and **Return** (16 characters, field id + 80). Input and Output keep a single name field. **Link stereo** is only on those loop columns. Input and Output stay separate tip and ring cards and do not offer it. A stereo link collapses that loop column to one tip/ring card, and both jacks still have their own name, short, send, and return fields. A link already stored for Input or Output still appears as one card so it can be unlinked; new links for those jacks are ignored. Pedal photos use a compact “Assign pedal” control that expands a search panel. Linking is not a MIDI message. Unlink keeps the photo on the left jack and clears the right jack’s chain.
+
+## Pedal library (UI overlay, not on the pedal)
+
+Users attach branded pedal photos (Pedal Playground catalog and/or local generics) to connectors, and can stereo-link loop tip/ring pairs (A–E) for layout. Input and Output cannot be linked.
+
+- Client store: `pedal-library.ts` (subscribe/snapshot pattern for `useSyncExternalStore`)
+- Persist: `PUT /api/pedals` → `pedal-database.ts` → `data/ml10x-desk.sqlite` (tables: `pedals`, `assignments`, `stereo_links`)
+- Board arrangements are a separate table in that file (`connection_layouts`, via `GET`/`PUT /api/layouts`). Saving a layout does not rewrite the pedal library, and saving the library does not remove layouts.
+- Earlier saves are another table in that file (`preset_revisions`, via `GET`/`POST /api/revisions`). A successful preset Save stores the name and wiring it replaced, including a Save that only changes the name. Saving a layout or the pedal library does not remove those rows.
+- Dirty flag + `flushPedalLibrary()` so the board can save without blocking every drag
+
+This data is **desk-local**. It does not write photos or assignments into ML10X flash.
+
+## Browser localStorage keys (non-exhaustive)
+
+| Key pattern | Purpose |
+| --- | --- |
+| `ml10x-desk.output` | Last MIDI output id |
+| Channel preference module | MIDI channel |
+| `ml10x-desk.connection-layout.v3.{bank}.{preset}` | Browser copy of one preset’s board arrangement. The durable copy is `connection_layouts` in `data/ml10x-desk.sqlite` |
+| Legacy `ml10x-desk.connection-layout.v2.{bank}.{preset}` | Position-only; migrated on read (unused jacks go to the bench) and uploaded with the v3 copy |
+| `ml10x-desk.connection-name-hidden` | Connector ids whose name overlay is hidden on the board |
+| `ml10x-desk.synth-theme` | Active synth skin (`wavetable`, `neon`, `faceplate`, `phosphor`). Default is `wavetable`. A stored Spectral or Modular id is dropped |
+| Legacy `ml10x-desk.pedals` | Migrated into the SQLite-backed library |
+
+## Design / UI notes
+
+The desk is skinned as synth software, not a paper document. Four skins live in `globals.css` under `[data-synth]`. They share the shadcn color tokens, and each one also changes type, root size, control shape, and how the section tabs sit. `layout.tsx` runs a boot script that sets `data-synth` from `ml10x-desk.synth-theme` before paint. The Style field on App settings (`synth-theme-bar.tsx`) writes that key.
+
+| Skin | Feel |
+| --- | --- |
+| Wavetable (default) | Serum-like plugin window. Sora at 15px, IBM Plex Mono readouts, full-width underlined tabs, faint grid |
+| Neon | Massive-like and dense. Rajdhani uppercase at 14.5px, square tabs and style keys |
+| Faceplate | Hardware panel. Barlow Condensed legends at 16.5px, centered Style field, wood rails |
+| Phosphor | LCD menu. Share Tech Mono, framed screen, text keys, scanlines |
+
+Prefer those tokens and the `data-desk-shell` / `data-desk-tabs` / `data-style-bar` hooks rather than hard-coded colors, so a skin still reaches type, placement, and the board traces.
+
+## Out of scope unless Rami asks
+
+- MC6 Pro editor (published `0x70` with model `0x06` is the starting point; full editor needs a capture)
+- ML10X full backup/restore file format
+- Decompiling or copying `editor.morningstar.io`
+- Treating [benemon/morningstar-sdk](https://github.com/benemon/morningstar-sdk) (MC8 Pro) as support for ML10X or MC6 Pro
+
+## Commands
+
+```bash
+npm install
+npm run dev      # http://127.0.0.1:4179
+npm test
+npm run lint
+npm run build
+```
+
+## Doc maintenance
+
+When behavior, APIs, storage, tabs, or protocol assumptions change, update this file and any other docs that would mislead the next agent. See `.cursor/rules/keep-docs-current.mdc`.

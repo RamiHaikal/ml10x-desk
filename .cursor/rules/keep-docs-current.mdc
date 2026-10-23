@@ -1,0 +1,28 @@
+---
+description: Keep project docs in sync after every change
+alwaysApply: true
+---
+
+# Keep documentation current
+
+After any change that affects how this project works, update the docs in the same turn before finishing.
+
+## What counts as a change
+
+Behavior, UI tabs/flows, MIDI/SysEx usage, APIs, storage (`localStorage`, SQLite, files), folder layout, run/test commands, constraints, or planned scope.
+
+## What to update
+
+| If you changed… | Touch… |
+| --- | --- |
+| Product behavior, architecture, folders, storage | `docs/architecture.md` |
+| Agent handoff, run steps, hard “do not” rules | `AGENTS.md` and `docs/local-agent-brief.md` |
+| User-facing overview or MIDI PC/CC table | `README.md` |
+| Protocol facts or device survey | `docs/morningstar-protocol.md` |
+| Docs index / new doc files | `docs/README.md` |
+
+Add a short note under the right heading. Do not leave stale claims (for example “no SysEx” if the desk opens an editor session).
+
+## Done means
+
+Code and the docs that describe it match. If unsure which file, update `docs/architecture.md` and the handoff in `AGENTS.md`.

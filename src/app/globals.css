@@ -1,0 +1,503 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
+  --font-heading: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --color-trace-from: var(--trace-from);
+  --color-trace-to: var(--trace-to);
+  --color-trace-from-foreground: var(--trace-from-foreground);
+  --color-trace-to-foreground: var(--trace-to-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Default matches Wavetable so the first paint agrees with data-synth="wavetable". */
+:root {
+  color-scheme: dark;
+  --background: oklch(0.24 0.012 230);
+  --foreground: oklch(0.94 0.01 200);
+  --card: oklch(0.29 0.014 230);
+  --card-foreground: oklch(0.94 0.01 200);
+  --popover: oklch(0.29 0.014 230);
+  --popover-foreground: oklch(0.94 0.01 200);
+  --primary: oklch(0.82 0.14 175);
+  --primary-foreground: oklch(0.2 0.03 180);
+  --secondary: oklch(0.34 0.02 230);
+  --secondary-foreground: oklch(0.94 0.01 200);
+  --muted: oklch(0.32 0.014 230);
+  --muted-foreground: oklch(0.74 0.02 220);
+  --accent: oklch(0.36 0.05 175);
+  --accent-foreground: oklch(0.95 0.02 175);
+  --destructive: oklch(0.68 0.19 25);
+  --border: oklch(0.4 0.016 230);
+  --input: oklch(0.42 0.016 230);
+  --ring: oklch(0.82 0.14 175);
+  --chart-1: oklch(0.82 0.14 175);
+  --chart-2: oklch(0.72 0.12 230);
+  --chart-3: oklch(0.78 0.16 145);
+  --chart-4: oklch(0.7 0.08 200);
+  --chart-5: oklch(0.55 0.04 230);
+  --radius: 0.5rem;
+  --trace-from: oklch(0.78 0.12 230);
+  --trace-from-foreground: oklch(0.18 0.03 230);
+  --trace-to: oklch(0.82 0.16 145);
+  --trace-to-foreground: oklch(0.2 0.04 145);
+  --sidebar: oklch(0.29 0.014 230);
+  --sidebar-foreground: oklch(0.94 0.01 200);
+  --sidebar-primary: oklch(0.82 0.14 175);
+  --sidebar-primary-foreground: oklch(0.2 0.03 180);
+  --sidebar-accent: oklch(0.34 0.02 230);
+  --sidebar-accent-foreground: oklch(0.94 0.01 200);
+  --sidebar-border: oklch(0.4 0.016 230);
+  --sidebar-ring: oklch(0.82 0.14 175);
+}
+
+/* Classic Massive-like: black panels, safety orange, square corners. */
+[data-synth="neon"] {
+  color-scheme: dark;
+  --background: oklch(0.13 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.17 0 0);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.17 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+  --primary: oklch(0.68 0.21 42);
+  --primary-foreground: oklch(0.16 0.02 50);
+  --secondary: oklch(0.24 0.01 80);
+  --secondary-foreground: oklch(0.92 0.12 115);
+  --muted: oklch(0.21 0 0);
+  --muted-foreground: oklch(0.74 0.02 80);
+  --accent: oklch(0.28 0.06 70);
+  --accent-foreground: oklch(0.9 0.16 110);
+  --destructive: oklch(0.66 0.21 25);
+  --border: oklch(0.36 0.04 50);
+  --input: oklch(0.32 0.03 50);
+  --ring: oklch(0.68 0.21 42);
+  --chart-1: oklch(0.68 0.21 42);
+  --chart-2: oklch(0.9 0.16 110);
+  --chart-3: oklch(0.75 0.08 70);
+  --chart-4: oklch(0.5 0.04 50);
+  --chart-5: oklch(0.3 0 0);
+  --radius: 0.05rem;
+  --trace-from: oklch(0.9 0.16 112);
+  --trace-from-foreground: oklch(0.18 0.03 110);
+  --trace-to: oklch(0.72 0.2 45);
+  --trace-to-foreground: oklch(0.16 0.03 50);
+  --sidebar: oklch(0.17 0 0);
+  --sidebar-foreground: oklch(0.96 0 0);
+  --sidebar-primary: oklch(0.68 0.21 42);
+  --sidebar-primary-foreground: oklch(0.16 0.02 50);
+  --sidebar-accent: oklch(0.24 0.01 80);
+  --sidebar-accent-foreground: oklch(0.92 0.12 115);
+  --sidebar-border: oklch(0.36 0.04 50);
+  --sidebar-ring: oklch(0.68 0.21 42);
+}
+
+/* Moog / Arturia hardware apps: anodized panel, cream legends, amber LED. */
+[data-synth="faceplate"] {
+  color-scheme: dark;
+  --background: oklch(0.2 0.02 55);
+  --foreground: oklch(0.92 0.03 90);
+  --card: oklch(0.25 0.022 55);
+  --card-foreground: oklch(0.92 0.03 90);
+  --popover: oklch(0.25 0.022 55);
+  --popover-foreground: oklch(0.92 0.03 90);
+  --primary: oklch(0.8 0.15 78);
+  --primary-foreground: oklch(0.22 0.04 55);
+  --secondary: oklch(0.3 0.02 55);
+  --secondary-foreground: oklch(0.92 0.03 90);
+  --muted: oklch(0.28 0.02 55);
+  --muted-foreground: oklch(0.76 0.03 85);
+  --accent: oklch(0.32 0.04 70);
+  --accent-foreground: oklch(0.9 0.08 85);
+  --destructive: oklch(0.64 0.17 32);
+  --border: oklch(0.42 0.03 70);
+  --input: oklch(0.38 0.03 65);
+  --ring: oklch(0.8 0.15 78);
+  --chart-1: oklch(0.8 0.15 78);
+  --chart-2: oklch(0.75 0.04 85);
+  --chart-3: oklch(0.55 0.06 50);
+  --chart-4: oklch(0.4 0.03 55);
+  --chart-5: oklch(0.7 0.08 40);
+  --radius: 0.2rem;
+  --trace-from: oklch(0.9 0.03 95);
+  --trace-from-foreground: oklch(0.22 0.03 55);
+  --trace-to: oklch(0.8 0.15 78);
+  --trace-to-foreground: oklch(0.22 0.04 55);
+  --sidebar: oklch(0.25 0.022 55);
+  --sidebar-foreground: oklch(0.92 0.03 90);
+  --sidebar-primary: oklch(0.8 0.15 78);
+  --sidebar-primary-foreground: oklch(0.22 0.04 55);
+  --sidebar-accent: oklch(0.3 0.02 55);
+  --sidebar-accent-foreground: oklch(0.92 0.03 90);
+  --sidebar-border: oklch(0.42 0.03 70);
+  --sidebar-ring: oklch(0.8 0.15 78);
+}
+
+/* Roland Jupiter-style digital: phosphor green on blue-black. */
+[data-synth="phosphor"] {
+  color-scheme: dark;
+  --background: oklch(0.16 0.03 235);
+  --foreground: oklch(0.88 0.18 145);
+  --card: oklch(0.2 0.035 225);
+  --card-foreground: oklch(0.88 0.18 145);
+  --popover: oklch(0.2 0.035 225);
+  --popover-foreground: oklch(0.88 0.18 145);
+  --primary: oklch(0.86 0.21 145);
+  --primary-foreground: oklch(0.18 0.04 155);
+  --secondary: oklch(0.62 0.17 48);
+  --secondary-foreground: oklch(0.16 0.03 50);
+  --muted: oklch(0.24 0.03 225);
+  --muted-foreground: oklch(0.68 0.1 155);
+  --accent: oklch(0.28 0.05 200);
+  --accent-foreground: oklch(0.86 0.14 145);
+  --destructive: oklch(0.68 0.18 28);
+  --border: oklch(0.42 0.08 155);
+  --input: oklch(0.32 0.05 200);
+  --ring: oklch(0.86 0.21 145);
+  --chart-1: oklch(0.86 0.21 145);
+  --chart-2: oklch(0.62 0.17 48);
+  --chart-3: oklch(0.7 0.1 170);
+  --chart-4: oklch(0.45 0.06 200);
+  --chart-5: oklch(0.3 0.03 230);
+  --radius: 0.15rem;
+  --trace-from: oklch(0.9 0.16 145);
+  --trace-from-foreground: oklch(0.16 0.04 155);
+  --trace-to: oklch(0.72 0.17 48);
+  --trace-to-foreground: oklch(0.16 0.03 50);
+  --sidebar: oklch(0.2 0.035 225);
+  --sidebar-foreground: oklch(0.88 0.18 145);
+  --sidebar-primary: oklch(0.86 0.21 145);
+  --sidebar-primary-foreground: oklch(0.18 0.04 155);
+  --sidebar-accent: oklch(0.24 0.03 225);
+  --sidebar-accent-foreground: oklch(0.88 0.18 145);
+  --sidebar-border: oklch(0.42 0.08 155);
+  --sidebar-ring: oklch(0.86 0.21 145);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Skins differ in type, size, placement, and texture.
+   These sit in the utilities layer so they beat single-class utilities and survive the Tailwind build. */
+@layer utilities {
+[data-synth="wavetable"] { font-size: 15px; }
+[data-synth="neon"] { font-size: 14.5px; }
+[data-synth="faceplate"] { font-size: 16.5px; }
+[data-synth="phosphor"] { font-size: 15px; }
+
+[data-synth="wavetable"] body {
+  font-family: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  background-image:
+    linear-gradient(oklch(1 0 0 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+[data-synth="wavetable"] .font-heading {
+  font-family: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+[data-synth="wavetable"] [data-desk-tabs] > [role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+[data-synth="wavetable"] [role="tab"] {
+  height: auto;
+  min-height: 2.6rem;
+  border-radius: 0;
+  text-align: center;
+  white-space: normal;
+}
+
+[data-synth="wavetable"] [role="tab"][data-active] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+[data-synth="neon"] body,
+[data-synth="neon"] .font-heading,
+[data-synth="neon"] .font-mono {
+  font-family: var(--font-rajdhani), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+[data-synth="neon"] .font-heading,
+[data-synth="neon"] [data-slot="button"],
+[data-synth="neon"] [role="tab"],
+[data-synth="neon"] label,
+[data-synth="neon"] [data-synth-option] {
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+[data-synth="neon"] .text-3xl { font-size: 1.45rem; line-height: 1.1; }
+[data-synth="neon"] .text-2xl { font-size: 1.15rem; }
+
+[data-synth="neon"] main { gap: 0.5rem; padding: 0.65rem 0.75rem 1rem; }
+
+[data-synth="neon"] [data-slot="card"] {
+  --card-spacing: 0.6rem;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 70%, transparent);
+}
+
+[data-synth="neon"] [data-desk-tabs] > [role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+[data-synth="neon"] [role="tab"] {
+  height: 2.4rem;
+  border-radius: 0;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+[data-synth="neon"] [role="tab"][data-active] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+[data-synth="neon"] [data-synth-option] {
+  height: 2.55rem;
+  border-radius: 0;
+}
+
+[data-synth="faceplate"] body,
+[data-synth="faceplate"] .font-heading,
+[data-synth="faceplate"] .font-mono {
+  font-family: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-synth="faceplate"] .font-heading,
+[data-synth="faceplate"] [data-slot="button"],
+[data-synth="faceplate"] [role="tab"],
+[data-synth="faceplate"] label {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-synth="faceplate"] .font-heading { font-size: 1.15rem; line-height: 1.15; }
+
+[data-synth="faceplate"] [data-style-bar] { align-items: center; text-align: center; }
+[data-synth="faceplate"] [data-style-options] { justify-content: center; }
+
+[data-synth="faceplate"] [data-synth-option] {
+  height: 2.7rem;
+  padding-inline: 0.95rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  border-radius: 0.15rem;
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2), 0 1px 0 oklch(0 0 0 / 0.45);
+}
+
+[data-synth="faceplate"] main { padding-inline: 1.75rem; }
+
+[data-synth="faceplate"] [data-slot="card"] {
+  --card-spacing: 1.05rem;
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    inset 0 0 0 1px oklch(0.5 0.04 70 / 0.45);
+}
+
+[data-synth="faceplate"] body::before,
+[data-synth="faceplate"] body::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 70;
+  width: 14px;
+  pointer-events: none;
+  background: linear-gradient(90deg, #6a4324, #3e2916 55%, #24160c);
+}
+
+[data-synth="faceplate"] body::before {
+  left: 0;
+}
+
+[data-synth="faceplate"] body::after {
+  right: 0;
+  background: linear-gradient(90deg, #24160c, #3e2916 45%, #6a4324);
+}
+
+/* Phosphor is an LCD menu: mono type, a framed screen, text keys. */
+[data-synth="phosphor"] body,
+[data-synth="phosphor"] .font-heading,
+[data-synth="phosphor"] .font-mono {
+  font-family: var(--font-lcd), ui-monospace, monospace;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+}
+
+[data-synth="phosphor"] .font-heading {
+  text-shadow: 0 0 10px color-mix(in oklch, var(--primary) 75%, transparent);
+}
+
+[data-synth="phosphor"] .text-3xl { font-size: 1.7rem; }
+
+[data-synth="phosphor"] [data-desk-shell] {
+  margin: 0.7rem;
+  min-height: calc(100vh - 1.4rem);
+  border: 1px solid color-mix(in oklch, var(--primary) 50%, transparent);
+  box-shadow: 0 0 24px color-mix(in oklch, var(--primary) 14%, transparent);
+}
+
+/* Edit presets: the Presets workspace fills the viewable screen and scrolls inside. */
+[data-desk-shell][data-section="presets"] {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+[data-synth="phosphor"] [data-desk-shell][data-section="presets"] {
+  height: calc(100dvh - 1.4rem);
+  max-height: calc(100dvh - 1.4rem);
+}
+
+[data-desk-shell][data-section="presets"] > div,
+[data-desk-shell][data-section="presets"] [data-desk-tabs],
+[data-desk-shell][data-section="presets"] [data-preset-panel] {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+[data-desk-shell][data-section="presets"] main {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+[data-synth="phosphor"] [data-style-swatch] { display: none; }
+
+[data-synth="phosphor"] [data-synth-option] {
+  height: auto;
+  padding: 0.2rem 0.55rem;
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  text-transform: uppercase;
+}
+
+[data-synth="phosphor"] [data-synth-option][aria-checked="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+[data-synth="phosphor"] [data-desk-tabs] > [role="tablist"] {
+  gap: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--primary) 40%, transparent);
+}
+
+[data-synth="phosphor"] [role="tab"] {
+  height: auto;
+  min-height: 2.2rem;
+  border-radius: 0;
+  background: transparent;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+[data-synth="phosphor"] [role="tab"][data-active] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+[data-synth="phosphor"] [data-slot="card"] {
+  border-radius: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--primary) 45%, transparent),
+    0 0 18px color-mix(in oklch, var(--primary) 12%, transparent);
+}
+
+[data-synth="phosphor"] input,
+[data-synth="phosphor"] [data-slot="select-trigger"] {
+  border-radius: 0;
+  background: oklch(0.12 0.03 230);
+}
+
+[data-synth="phosphor"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 2px,
+    oklch(0 0 0 / 0.16) 2px 3px
+  );
+}
+}

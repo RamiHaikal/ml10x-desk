@@ -1,0 +1,69 @@
+# Context for the next local agent
+
+Rami Haikal wants his own editor for his Morningstar gear so he can add features later. Build independent software that speaks the published MIDI protocol (and the ML10X editor SysEx session recovered on his hardware). Do not copy Morningstar’s editor source, assets, or wording.
+
+**Read the docs first:** [docs/README.md](docs/README.md) → [docs/architecture.md](docs/architecture.md). Short handoff twin: [docs/local-agent-brief.md](docs/local-agent-brief.md). Protocol survey: [docs/morningstar-protocol.md](docs/morningstar-protocol.md).
+
+Work on Rami’s computer. The ML10X is plugged in there. A cloud machine cannot see the pedal. Web MIDI on the cloud machine failed with “platform initialization failed”. A cloud demo is not a working setup.
+
+## Devices
+
+- Morningstar ML10X loop switcher
+- Morningstar MC6 Pro MIDI controller
+
+## What this package is
+
+The ML10X desk: a Next.js page that
+
+- Sends loop engage, bypass, and toggle over Web MIDI (live control on the Loops tab).
+- Opens an ML10X editor SysEx session (manufacturer `00 21 24`, model `7`) to read memory and write connector names, presets, and controller settings.
+
+It is not a clone of the official editor and does not implement a published backup file format.
+
+App settings has a Style field for four synth-software skins (Wavetable, Neon, Faceplate, Phosphor). Each skin changes type, size, and layout as well as color. The choice is stored in `localStorage` (`ml10x-desk.synth-theme`) and applied before first paint. That tab stays available before Connect.
+
+## Run it on his computer
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
+
+1. Plug in the ML10X over USB.
+2. On Connect, MIDI ports are listed on load. Pick the ML10X in the dropdown, click Connect (allow SysEx when prompted).
+3. The MIDI channel is taken from the pedal on that read; edit it (and Device ID, Input split, Loop bypass panel) under Controller settings.
+4. Connect covers the desk until Edit presets is showing the preset the pedal is already using. Loops and Controller settings unlock then.
+
+Loop CC messages only affect the current simple preset. Until an output is connected, live messages are listed as not sent.
+
+## Documentation rule
+
+After any change that affects behavior, APIs, storage, UI flows, or constraints, update the relevant files under `docs/`, plus `AGENTS.md` / `README.md` when the handoff or user overview would otherwise be wrong. Enforced by `.cursor/rules/keep-docs-current.mdc`.
+
+## What to do next
+
+Connect shows a loading overlay until Edit presets is showing the preset the pedal is already using. The board shows connected loops on the grid and parks unused ones on the reserve bench. The dotted grid fills the visible board, so a card can be dropped anywhere in that panel; placing a card past the pedals already there grows the grid and the panel scrolls. Drag one card at a time (it can pass the others); **Arrange by signal path** re-lays out connected cards left-to-right, packs them close together, and lines the signal ports up on one horizontal rail; **Send unconnected to bench** moves every unused card off the board. **Clear connections** drops every wire and leaves the cards where they are. **Randomize all** replaces every wire with a routing that uses every loop. **Randomize selected** rewires only the selected loop cards, including cards chosen on the reserve bench, and parks the rest. Shift-click adds or removes a card from the selection, on the board or the bench; a drag on empty grid still marquee-selects, and Shift-drag adds to that selection. Paths start at the inputs and end at the outputs, with one wire between any pair of jacks and no matrix feedback loop (a loop’s return must not be able to reach its own send, including after any one loop is bypassed; Input split counts the two inputs as one source); the drawn cards are packed along the signal path (inputs on the left, outputs on the right) until Save. Add a connection by dragging a right-hand dot onto another card, or drag either end of an existing wire to reconnect it. Output cards have no out port — only main (merge icon) and trail (waveform) sum inputs. Main maps to SysEx fields 2/3; trail/sum maps to fields **14/15**. Using the trail sum input (or any split/merge) makes Save write the advanced message even if the preset was simple — a simple Save cannot keep a second Output feed. Remove a connection by hovering the arrow and clicking ×. Click an arrow to trace it: that wire stays bright, the other wires and cards fade, and the source and destination are marked From and To. While it is traced, × stays on that wire only. Click a pedal to open a panel floating over the right side of the board, listing every connection to and from it. Duplicate routes in that list are marked with a Duplicate chip. The × beside a name removes that wire. Click it again, click empty grid, or press Escape to clear the trace. **Undo** / **Redo** (Ctrl+Z, Ctrl+Y) walk those board edits for the whole visit, including edits made before the last Save. A successful Save leaves that stack in place. Undoing past the Save makes the board unsaved again, and another Save writes the restored wiring. **Earlier saves**, next to Save, keeps the name and wiring each Save replaced, including a Save that only changes the name (the last 20 per preset, in the local SQLite file), and puts one back on the board as a draft without moving the cards. The Name field on that preset edits its name (12 characters). Save selects that preset, writes the editor’s Save message (third function byte 127, not the live-edit 0) including the name, waits, then reads it back.
+
+Confirmed on the unit: a deleted connection stays gone after Save and a reload.
+
+## Later, only if he asks
+
+- MC6 Pro: names and PC/CC can start from Morningstar’s published SysEx API, opcode `0x70`, model id `0x06`. A full editor (every message type, all 32 slots, expression, omniports, backup) needs a USB capture of the official editor on his unit.
+- ML10X backup format and any remaining advanced-editor surface still want a capture of the official editor saving one simple preset and one advanced preset.
+
+## Do not
+
+- Decompile or copy the Morningstar web editor into this project.
+- Treat the public MC8 Pro community SDK as support for the ML10X or the MC6 Pro.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
