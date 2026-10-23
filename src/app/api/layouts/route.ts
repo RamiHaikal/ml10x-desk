@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { boardLayoutFromUnknown, isLayoutIndex } from "@/lib/board-layout";
+import { layoutRequest } from "@/lib/api-input";
 import { readSharedConnectionLayouts, writeSharedConnectionLayout } from "@/lib/pedal-database";
 
 export async function GET() {
@@ -21,18 +21,8 @@ export async function PUT(request: Request) {
   } catch {
     return Response.json({ error: "Expected a board layout." }, { status: 400 });
   }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return Response.json({ error: "Expected a board layout." }, { status: 400 });
-  }
-  const record = body as { bank?: unknown; preset?: unknown };
-  if (typeof record.bank !== "number" || typeof record.preset !== "number") {
-    return Response.json({ error: "Expected a bank and preset." }, { status: 400 });
-  }
-  if (!isLayoutIndex(record.bank) || !isLayoutIndex(record.preset)) {
-    return Response.json({ error: "Expected a bank and preset." }, { status: 400 });
-  }
-  const layout = boardLayoutFromUnknown(body);
-  if (!layout) return Response.json({ error: "Expected a board layout." }, { status: 400 });
-  writeSharedConnectionLayout(record.bank, record.preset, layout);
-  return Response.json({ bank: record.bank, preset: record.preset, ...layout });
+  const parsed = layoutRequest(body);
+  if (!parsed) return Response.json({ error: "Expected a board layout." }, { status: 400 });
+  writeSharedConnectionLayout(parsed.bank, parsed.preset, parsed.layout);
+  return Response.json({ bank: parsed.bank, preset: parsed.preset, ...parsed.layout });
 }

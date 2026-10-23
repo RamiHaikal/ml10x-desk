@@ -13,7 +13,7 @@ Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style fiel
 | **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal and used for live PC/CC; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
 | **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The Presets workspace fills the viewable screen; the list and the board scroll inside it. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
 | **Loops** | Live CC engage / bypass / toggle for loops A–E tip/ring and all-loops (simple presets only) |
-| **Controller settings** | Device options (MIDI channel, Device ID, Input split, Loop bypass panel), connector names, loop short/send/return names, per-connector spillover, “Name on board”, stereo links on loops A–E, and pedal photos. Firmware and UUID stay read-only. Sticky Save shows dirty chips for pedal vs photos/links; device options, names, and spillover write to the pedal, library to SQLite. Name on board applies immediately (localStorage). Changing MIDI channel also updates the live PC/CC channel preference. |
+| **Controller settings** | Device options (MIDI channel, Device ID, Input split, Loop bypass panel), connector names, loop short/send/return names, per-connector spillover, “Name on board”, stereo links on loops A–E, and pedal photos. Firmware and UUID stay read-only. Sticky Save shows dirty chips for pedal vs photos/links; device options, names, and spillover write to the pedal, library to SQLite. The desk then asks for the settings block and compares the fields that come back: a match says saved, a different reply says the pedal kept different settings and leaves the form dirty, and no reply says sent but unconfirmed. Name on board applies immediately (localStorage). Changing MIDI channel also updates the live PC/CC channel preference. |
 | **App settings** | Style field for the four synth skins. The choice is local to this browser and does not need a pedal connection. |
 
 `PedalConnection` wraps the desk: when an output is **ready** (Connect on the Connect tab) it opens a SysEx session, reads settings, the current bank’s names, and the active preset’s routing. The desk switches to Edit presets under the overlay and drops the overlay only once that preset’s board is visible. The session stays open until disconnect or page hide. `useWebMidi` probes ports on mount (`listed` / `empty`) so the dropdown is filled before Connect; Disconnect returns to `listed` without dropping MIDI access.
@@ -49,6 +49,7 @@ src/
     ml10x-map.ts          # published PC/CC encode helpers
     ml10x-memory.ts       # SysEx framing, parse, build preset/settings payloads
     ml10x-session.ts      # transport-agnostic conversation: read, load, save, read-back verify
+    api-input.ts          # request parsing for /api routes, tested without a Next context
     connection-layout.ts  # auto-layout for board nodes
     board-layout.ts       # saved arrangement shape (positions, bench, revision)
     board-layout-store.ts # browser cache plus sync with /api/layouts
@@ -90,7 +91,7 @@ Loop CCs only affect the **current simple** preset, and only loops that are in t
 Manufacturer `00 21 24`, **model `7`**. Enter/leave session, select bank/preset, request parameter blocks, parse replies (7-bit length + XOR checksum). Used to:
 
 - Read firmware, UUID, MIDI channel, globals, connector names, preset names and routing bodies
-- Write connector names, spillover, and device globals (`saveConnectorNames` → `buildControllerSettings`)
+- Write connector names, spillover, and device globals (`saveConnectorNames` → `buildControllerSettings`), then request the settings block again and compare the fields the pedal sends back
 - Write a preset’s name and connections (`savePreset` / `buildPreset`), then read that preset back before calling it saved
 
 `ml10x-session.ts` owns the message order, waits, memory snapshot, and the read-back comparison, behind a `send(bytes)` transport and an injectable clock. `use-device-memory.ts` is the React adapter: it asks the browser for MIDI, picks ports, feeds replies into the session, and maps results to UI copy. The session is tested with a fake transport and fake clock in `ml10x-session.test.ts`; `ml10x-wire.test.ts` pins the outbound frames.
@@ -196,7 +197,7 @@ npm run lint
 npm run build
 ```
 
-`npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (85% lines, 70% branches, 75% functions) only measures library modules the tests import; hooks, components, and API routes are outside that denominator. `.github/workflows/ci.yml` runs install, test, coverage, lint, and build on Node 22 for every push to `main` and every pull request. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.
+`npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (90% lines, 75% branches, 88% functions) measures every `src/lib` module the tests load; components and API routes are outside that denominator (their request parsing lives in `api-input.ts`, which is tested). Do not cache-bust a module import in a test (`?v=…`): V8 credits coverage to the first URL, so the real file would look untested. Split the test file when a store's module state needs a fresh start. `.github/workflows/ci.yml` runs install, test, coverage, lint, and build on Node 22 for every push to `main` and every pull request. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.
 
 `npm run build` type-checks the app, so `tsconfig.json` keeps `allowImportingTsExtensions` on: the Node test runner imports modules as `./name.ts`, and those imports also appear in bundled modules. `npm run lint` reports the React Compiler rules (`react-hooks/refs`, `set-state-in-effect`, `immutability`, `preserve-manual-memoization`) as warnings because the compiler is not enabled; those reports are the work to do before turning it on.
 

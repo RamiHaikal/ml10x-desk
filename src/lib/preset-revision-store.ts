@@ -1,5 +1,5 @@
-import { presetRevisionsFromUnknown, type PresetRevision } from "@/lib/preset-revision";
-import type { Connection } from "@/lib/ml10x-memory";
+import { presetRevisionsFromUnknown, type PresetRevision } from "./preset-revision.ts";
+import type { Connection } from "./ml10x-memory.ts";
 
 /** Earlier saves for one preset. `null` means the desk could not read them. */
 export async function loadPresetRevisions(bank: number, preset: number): Promise<PresetRevision[] | null> {

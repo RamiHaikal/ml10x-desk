@@ -282,6 +282,37 @@ describe("ML10X session", () => {
     assert.deepEqual(result, { ok: false, reason: "no-names" });
   });
 
+  it("confirms controller settings when the read-back matches", async () => {
+    const responder: Responder = (bytes, session) => {
+      const [kind, sub] = [bytes[6], bytes[7]];
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        session.receive(SETTINGS);
+      }
+    };
+    const { session, sent } = setup(responder);
+    const memory = emptyMemory();
+    memory.midiChannel = 4;
+    memory.includeInTrails = [0, 1];
+    memory.connectors[0].name = "Delay";
+    assert.equal(await session.confirmControllerSettings(memory), "confirmed");
+    assert.equal(sent.length, MEMORY_REQUESTS.length);
+  });
+
+  it("reports different settings when the pedal kept another value", async () => {
+    const responder: Responder = (bytes, session) => {
+      if (bytes[6] === 0 && bytes[7] === 24) session.receive(SETTINGS);
+    };
+    const { session } = setup(responder);
+    const memory = emptyMemory();
+    memory.midiChannel = 5;
+    assert.equal(await session.confirmControllerSettings(memory), "different");
+  });
+
+  it("reports no-reply when the pedal does not send settings back", async () => {
+    const { session } = setup(() => {});
+    assert.equal(await session.confirmControllerSettings(emptyMemory()), "no-reply");
+  });
+
   it("refuses a second operation while one is running", async () => {
     const { session } = setup(() => {});
     const reading = session.readAll();

@@ -61,6 +61,8 @@ export const SESSION_TIMING = {
   saveReadBack: 1500,
   /** Pause after a bank select before the preset select. */
   bankSelectSettle: 80,
+  /** How long the settings read-back gets to answer. */
+  settingsConfirm: 1500,
   /** How often the waits sample. */
   tick: 20,
 } as const;
@@ -379,6 +381,67 @@ export class Ml10xSession {
     this.transport.send(buildControllerSettings(memory));
     this.state = memory;
     this.emit();
+    return true;
+  }
+
+  /**
+   * Ask the pedal for its settings and compare the fields it sends back with the
+   * memory that was written. Only the fields present in the reply are compared.
+   * "no-reply" means the pedal did not send a settings block, not that the write failed.
+   */
+  async confirmControllerSettings(expected: DeviceMemory): Promise<"confirmed" | "different" | "no-reply"> {
+    if (this.running || this.stopped) return "no-reply";
+    this.running = true;
+    let settingsSeen = false;
+    const seen = new Set<number>();
+    this.handler = (message) => {
+      const [kind, sub] = message.functions;
+      if (kind !== 6 || sub !== 1) return;
+      settingsSeen = true;
+      for (const field of message.fields) seen.add(field.id);
+    };
+    try {
+      for (const request of MEMORY_REQUESTS) {
+        if (this.stopped) return "no-reply";
+        this.transport.send(buildRequest(request));
+        await this.clock.delay(SESSION_TIMING.requestGap);
+      }
+      await this.waitFor(() => settingsSeen, SESSION_TIMING.settingsConfirm, 50);
+      if (this.stopped || !settingsSeen || seen.size === 0) return "no-reply";
+      return this.settingsMatch(expected, seen) ? "confirmed" : "different";
+    } finally {
+      this.handler = null;
+      this.running = false;
+    }
+  }
+
+  private settingsMatch(expected: DeviceMemory, seen: ReadonlySet<number>) {
+    const text = (value: string | undefined) => (value ?? "").trim();
+    for (let id = 0; id < 14; id += 1) {
+      const actual = this.state.connectors[id];
+      const wanted = expected.connectors[id];
+      if (!actual || !wanted) continue;
+      if (seen.has(id) && text(actual.name) !== text(wanted.name)) return false;
+      if (seen.has(id + 48) && text(actual.shortName) !== text(wanted.shortName)) return false;
+      if (seen.has(id + 64) && text(actual.inputName) !== text(wanted.inputName)) return false;
+      if (seen.has(id + 80) && text(actual.outputName) !== text(wanted.outputName)) return false;
+    }
+    if (seen.has(32) && this.state.midiChannel !== expected.midiChannel) return false;
+    if (
+      seen.has(33) &&
+      (this.state.includeInTrails?.[0] ?? 0) !== (expected.includeInTrails?.[0] ?? 0)
+    ) {
+      return false;
+    }
+    if (
+      seen.has(33) &&
+      (this.state.includeInTrails?.[1] ?? 0) !== (expected.includeInTrails?.[1] ?? 0)
+    ) {
+      return false;
+    }
+    if (seen.has(34) && this.state.deviceId !== expected.deviceId) return false;
+    if (seen.has(35) && this.state.inputSplit !== expected.inputSplit) return false;
+    if (seen.has(36) && this.state.loopBypassPersistent !== expected.loopBypassPersistent) return false;
     return true;
   }
 

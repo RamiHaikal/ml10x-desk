@@ -702,14 +702,14 @@ export function ControllerSettings() {
     setSaving(true);
     setStatus(null);
     let librarySaved = false;
-    let pedalSaved = false;
+    let pedalResult: "saved" | "different" | "unverified" | "unavailable" = "unavailable";
     try {
       if (libraryDirty) {
         await flushPedalLibrary();
         librarySaved = true;
       }
       if (pedalChanged) {
-        pedalSaved = memoryRead.saveConnectorNames(names, {
+        pedalResult = await memoryRead.saveConnectorNames(names, {
           shortNames,
           sendNames,
           returnNames,
@@ -725,7 +725,7 @@ export function ControllerSettings() {
       setSaving(false);
       return;
     }
-    if (pedalSaved) {
+    if (pedalResult === "saved" || pedalResult === "unverified") {
       setNamesDirty(false);
       setSpilloverDirty(false);
       setGlobalsDirty(false);
@@ -733,9 +733,21 @@ export function ControllerSettings() {
         setStoredChannel(midiChannel);
       }
     }
-    if (pedalSaved && librarySaved) setStatus("Saved to the pedal and this app’s database.");
-    else if (pedalSaved) setStatus("Saved to the pedal.");
-    else if (librarySaved && pedalChanged) {
+    if (pedalResult === "saved" && librarySaved) setStatus("Saved to the pedal and this app’s database.");
+    else if (pedalResult === "saved") setStatus("Saved to the pedal.");
+    else if (pedalResult === "unverified") {
+      setStatus(
+        librarySaved
+          ? "Photos saved. Settings were sent; the pedal did not send them back."
+          : "Settings sent. The pedal did not send them back to confirm.",
+      );
+    } else if (pedalResult === "different") {
+      setStatus(
+        librarySaved
+          ? "Photos saved. The pedal kept different settings; reconnect to read them."
+          : "The pedal kept different settings. Reconnect to read them.",
+      );
+    } else if (librarySaved && pedalChanged) {
       setStatus("Photos saved. Connect the pedal to store device options, names, and spillover.");
     } else if (librarySaved) setStatus("Saved photos and links to this app’s database.");
     else if (pedalChanged) {

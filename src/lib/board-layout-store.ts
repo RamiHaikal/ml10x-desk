@@ -4,7 +4,7 @@ import {
   chooseBoardLayout,
   type BoardLayout,
   type BoardPoint,
-} from "@/lib/board-layout";
+} from "./board-layout.ts";
 
 const EMPTY_LAYOUT: BoardLayout = { positions: {}, benched: null, revision: 0 };
 

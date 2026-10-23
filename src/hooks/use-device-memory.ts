@@ -355,7 +355,7 @@ export function useDeviceMemory() {
     }
   }, [readDevice]);
 
-  const saveConnectorNames = useCallback((
+  const saveConnectorNames = useCallback(async (
     names: Readonly<Record<number, string>>,
     options?: {
       shortNames?: Readonly<Record<number, string>>;
@@ -370,7 +370,9 @@ export function useDeviceMemory() {
   ) => {
     const session = sessionRef.current;
     const current = session?.memory;
-    if (!session || !current || busy.current || current.packets === 0) return false;
+    if (!session || !current || busy.current || current.packets === 0) {
+      return "unavailable" as const;
+    }
     const includeInTrails = options?.includeInTrails;
     const next: DeviceMemory = {
       ...current,
@@ -397,7 +399,16 @@ export function useDeviceMemory() {
           ? current.loopBypassPersistent
           : options.loopBypassPersistent,
     };
-    return session.saveControllerSettings(next);
+    if (!session.saveControllerSettings(next)) return "unavailable" as const;
+    busy.current = true;
+    try {
+      const result = await session.confirmControllerSettings(next);
+      if (result === "confirmed") return "saved" as const;
+      if (result === "different") return "different" as const;
+      return "unverified" as const;
+    } finally {
+      busy.current = false;
+    }
   }, []);
 
   const savePreset = useCallback(async (
