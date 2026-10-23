@@ -20,6 +20,15 @@ import {
   sameBoardSnapshot,
   type BoardHistory,
 } from "@/lib/board-history";
+import {
+  historyPlan,
+  orderedBench,
+  placeBoard,
+  randomizedBoard,
+  revisionPlan,
+  saveRestorePlan,
+  wireSignature,
+} from "@/lib/board-session";
 import { ensureBoardLayouts, readBoardLayout, saveBoardLayout } from "@/lib/board-layout-store";
 import { groupsInside, selectionRect, type SelectionRect } from "@/lib/board-selection";
 import {
@@ -34,7 +43,6 @@ import {
   nodeInPreset,
   unusedTipGroups,
 } from "@/lib/connection-layout";
-import { randomizeConnections } from "@/lib/randomize-connections";
 import { boardNodes } from "@/lib/stereo-link";
 import {
   connectionNameShown,
@@ -70,32 +78,13 @@ function nextZoom(current: number, delta: number) {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current + delta));
 }
 
-function wireSignature(connections: readonly Connection[]) {
-  return connections.map((connection) => `${connection.from}:${connection.to}`).join(",");
-}
-
 function placedState(
   bank: number,
   preset: number,
   connections: readonly Connection[],
   nodes: readonly BoardNode[],
 ) {
-  const chain = layoutBoard(connections, nodes);
-  const saved = readBoardLayout(bank, preset);
-  const connected = new Set(Object.keys(chain).map(Number));
-  const unused = unusedTipGroups(connections, nodes);
-  const benched = (saved.benched ?? unused).filter((group) => !connected.has(group) && unused.includes(group));
-  const benchedSet = new Set(benched);
-  const positions: Record<number, Point> = { ...chain };
-  for (const group of Object.keys(chain)) {
-    const stored = saved.positions[Number(group)];
-    if (stored) positions[Number(group)] = stored;
-  }
-  for (const group of unused) {
-    if (benchedSet.has(group)) continue;
-    positions[group] = saved.positions[group] ?? DEFAULT_BOARD_POS;
-  }
-  return { positions, benched };
+  return placeBoard(connections, nodes, readBoardLayout(bank, preset));
 }
 
 function arrowControls(start: Point, end: Point) {
@@ -308,11 +297,6 @@ function measurePorts(stage: HTMLElement, zoom: number) {
 function sameGroups(left: readonly number[], right: readonly number[]) {
   if (left.length !== right.length) return false;
   return left.every((group, index) => group === right[index]);
-}
-
-function orderedBench(groups: readonly number[]) {
-  const order = new Map<number, number>(BOARD_GROUPS.map((group, index) => [group, index]));
-  return [...new Set(groups)].sort((left, right) => (order.get(left) ?? 99) - (order.get(right) ?? 99));
 }
 
 function pointInElement(clientX: number, clientY: number, element: Element | null) {
@@ -763,50 +747,52 @@ export function ConnectionBoard({
     if (mark !== identity) return;
     const snapshot = historyRef.current.entries[historyRef.current.index];
     if (!snapshot) return;
-    const screen = {
-      connections: connectionsRef.current,
-      positions: positionsRef.current,
-      benched: benchedRef.current,
-    };
-    if (sameBoardSnapshot(snapshot, screen)) return;
-    if (!sameBoardConnections(screen.connections, snapshot.connections)) {
+    const plan = saveRestorePlan(
+      {
+        connections: connectionsRef.current,
+        positions: positionsRef.current,
+        benched: benchedRef.current,
+      },
+      snapshot,
+    );
+    if (!plan) return;
+    if (plan.connections) {
       skipConnectionRecord.current = true;
-      if (wireSignature(screen.connections) !== wireSignature(snapshot.connections)) {
-        holdLayout.current = {
-          positions: snapshot.positions,
-          benched: [...snapshot.benched],
-        };
-      }
-      onRestoreRef.current?.(snapshot.connections.map((connection) => ({ ...connection })));
+      if (plan.holdLayout) holdLayout.current = plan.holdLayout;
+      onRestoreRef.current?.(plan.connections);
     }
-    setPositions(snapshot.positions);
-    setBenched([...snapshot.benched]);
-    saveBoardLayout(bank, preset, snapshot.positions, snapshot.benched);
+    setPositions(plan.positions);
+    setBenched([...plan.benched]);
+    saveBoardLayout(bank, preset, plan.positions, plan.benched);
   }, [savedEpoch, identity, bank, preset]);
 
   useEffect(() => {
     const request = revisionApply;
     if (!request || request.token === appliedRevisionRef.current) return;
     appliedRevisionRef.current = request.token;
-    const nextConnections = request.connections.map((connection) => ({ ...connection }));
-    if (sameBoardConnections(connectionsRef.current, nextConnections)) return;
+    const plan = revisionPlan(
+      {
+        connections: connectionsRef.current,
+        positions: positionsRef.current,
+        benched: benchedRef.current,
+      },
+      request.connections,
+    );
+    if (!plan) return;
     const nextHistory = pushBoardEdit(historyRef.current, {
-      connections: nextConnections,
+      connections: plan.connections,
       positions: positionsRef.current,
       benched: [...benchedRef.current],
     });
     historyRef.current = nextHistory;
     setHistory(nextHistory);
-    holdLayout.current = {
-      positions: positionsRef.current,
-      benched: [...benchedRef.current],
-    };
+    holdLayout.current = plan.holdLayout;
     skipConnectionRecord.current = true;
     connectionEdit.current = false;
     setSelectedWire(null);
     setSelection([]);
     setMarquee(null);
-    onRestoreRef.current?.(nextConnections);
+    onRestoreRef.current?.(plan.connections);
   }, [revisionApply]);
 
   useLayoutEffect(() => {
@@ -944,29 +930,21 @@ export function ConnectionBoard({
   }
 
   function applyHistory(index: number) {
-    const current = historyRef.current;
-    if (index < 0 || index >= current.entries.length || index === current.index) return;
-    const snapshot = current.entries[index];
-    const nextHistory = { entries: current.entries, index };
-    historyRef.current = nextHistory;
-    const nextConnections = snapshot.connections.map((connection) => ({ ...connection }));
-    if (!sameBoardConnections(connectionsRef.current, nextConnections)) {
+    const plan = historyPlan(historyRef.current, index, connectionsRef.current);
+    if (!plan) return;
+    historyRef.current = plan.history;
+    if (plan.connectionsChanged) {
       skipConnectionRecord.current = true;
-      if (wireSignature(connectionsRef.current) !== wireSignature(nextConnections)) {
-        holdLayout.current = {
-          positions: snapshot.positions,
-          benched: [...snapshot.benched],
-        };
-      }
-      onRestoreRef.current?.(nextConnections);
+      if (plan.holdLayout) holdLayout.current = plan.holdLayout;
+      onRestoreRef.current?.(plan.snapshot.connections.map((connection) => ({ ...connection })));
     }
-    setHistory(nextHistory);
-    setPositions(snapshot.positions);
-    setBenched([...snapshot.benched]);
+    setHistory(plan.history);
+    setPositions(plan.snapshot.positions);
+    setBenched([...plan.snapshot.benched]);
     setSelection([]);
     setSelectedWire(null);
     setMarquee(null);
-    persist(snapshot.positions, snapshot.benched);
+    persist(plan.snapshot.positions, plan.snapshot.benched);
   }
 
   function undo() {
@@ -1391,35 +1369,24 @@ export function ConnectionBoard({
   function randomizeBoard(loops?: readonly number[]) {
     if (!onReplaceAll || saving) return;
     if (loops && loops.length === 0) return;
-    const nextConnections = randomizeConnections(Math.random, connectionsRef.current, inputSplit, loops);
-    const nextBenched = orderedBench(unusedTipGroups(nextConnections, nodes));
-    const nextPositions: Record<number, Point> = { ...layoutBoard(nextConnections, nodes) };
-    for (const group of nextBenched) delete nextPositions[group];
-    for (const node of nodes) {
-      if (nextBenched.includes(node.tipGroup) || nextPositions[node.tipGroup]) continue;
-      nextPositions[node.tipGroup] = { x: 16, y: 16 };
-    }
-    const nextHistory = pushBoardEdit(historyRef.current, {
-      connections: nextConnections,
-      positions: nextPositions,
-      benched: nextBenched,
-    });
+    const next = randomizedBoard(connectionsRef.current, nodes, Math.random, inputSplit, loops);
+    const nextHistory = pushBoardEdit(historyRef.current, next);
     historyRef.current = nextHistory;
     setHistory(nextHistory);
-    setPositions(nextPositions);
-    setBenched(nextBenched);
-    if (wireSignature(connectionsRef.current) !== wireSignature(nextConnections)) {
-      holdLayout.current = { positions: nextPositions, benched: nextBenched };
+    setPositions(next.positions);
+    setBenched(next.benched);
+    if (wireSignature(connectionsRef.current) !== wireSignature(next.connections)) {
+      holdLayout.current = { positions: next.positions, benched: next.benched };
     }
     skipConnectionRecord.current = true;
     connectionEdit.current = false;
-    tightenSignature.current = wireSignature(nextConnections);
+    tightenSignature.current = wireSignature(next.connections);
     wireRef.current = null;
     setWire(null);
     setHoveredArrow(null);
     setSelectedWire(null);
-    onReplaceAll(nextConnections);
-    persist(nextPositions, nextBenched);
+    onReplaceAll(next.connections);
+    persist(next.positions, next.benched);
   }
 
   function clearConnections() {
