@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 4179",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/ml10x-map.test.ts src/lib/ml10x-memory.test.ts src/lib/connection-layout.test.ts src/lib/connection-names.test.ts src/lib/board-selection.test.ts src/lib/board-history.test.ts src/lib/stereo-link.test.ts src/lib/pedal-library.test.ts src/lib/pedal-playground.test.ts src/lib/pedal-database.test.ts src/lib/board-layout.test.ts src/lib/preset-revision.test.ts src/lib/randomize-connections.test.ts"
+    "test": "node --experimental-strip-types --test \"src/lib/*.test.ts\"",
+    "coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/lib/*.ts\" --test-coverage-exclude=\"src/lib/*.test.ts\" --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=75 --test \"src/lib/*.test.ts\""
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
