@@ -38,7 +38,9 @@ src/
   components/
     desk.tsx              # tabs, PC/CC live controls, MIDI log
     synth-theme-bar.tsx   # Style field on App settings
-    device-memory.tsx     # PedalConnection, PresetLibrary, ControllerSettings, connector cards
+    pedal-connection.tsx  # PedalConnection provider and usePedal
+    preset-library.tsx    # presets workspace: bank list, preset list, Save, board host
+    device-memory.tsx     # Controller settings, connector cards, device option controls
     connection-board.tsx  # zoomable routing graph for a preset
     pedal-picker.tsx      # assign pedals / generic photos to connectors
     ui/                   # Button, Card, Tabs, Select, …
