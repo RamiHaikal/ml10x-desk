@@ -196,7 +196,7 @@ npm run lint
 npm run build
 ```
 
-`npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (85% lines, 70% branches, 75% functions) only measures library modules the tests import; hooks, components, and API routes are outside that denominator. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.
+`npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (85% lines, 70% branches, 75% functions) only measures library modules the tests import; hooks, components, and API routes are outside that denominator. `.github/workflows/ci.yml` runs install, test, coverage, lint, and build on Node 22 for every push to `main` and every pull request. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.
 
 `npm run build` type-checks the app, so `tsconfig.json` keeps `allowImportingTsExtensions` on: the Node test runner imports modules as `./name.ts`, and those imports also appear in bundled modules. `npm run lint` reports the React Compiler rules (`react-hooks/refs`, `set-state-in-effect`, `immutability`, `preserve-manual-memoization`) as warnings because the compiler is not enabled; those reports are the work to do before turning it on.
 
