@@ -121,7 +121,7 @@ Protocol survey and gaps: [morningstar-protocol.md](morningstar-protocol.md). Im
 
 A simple preset stops at 16 connections. An advanced preset stops at 48. Duplicate and self connections are ignored. Confirmed on the unit: a deleted connection stays gone after Save and a reload.
 
-A successful Save stores the name and wiring it replaced in `preset_revisions` (`data/ml10x-desk.sqlite`), up to 20 rows per bank and preset. A Save that only changes the preset name is kept. A second Save that replaces the same name and the same wiring does not add another row. **Earlier saves**, beside Save, lists those rows with the name, the time, and the connection count. Choosing one puts that name in the name field and that wiring on the board, and leaves the cards where they are. Save writes it to the pedal. That restore is one undoable edit. The list remains after a reload or a preset change.
+A successful Save stores the name and wiring it replaced in `preset_revisions` (`data/ml10x-desk.sqlite`), up to 20 rows per bank and preset. A Save that only changes the preset name is kept. A second Save that replaces the same name and the same wiring does not add another row. **Earlier saves**, beside Save, lists those rows with the name, the time, and the connection count. Choosing one puts that name in the name field and that wiring on the board. Cards already on the board keep their places; a card the restored wiring uses comes back from the reserve bench, because a bench card has no ports and its wires could not be drawn. Save writes it to the pedal. That restore is one undoable edit. The list remains after a reload or a preset change.
 
 ## Connection board
 

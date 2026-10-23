@@ -110,12 +110,42 @@ describe("save restore", () => {
 
 describe("revision restore", () => {
   it("returns a plan only when the wiring differs", () => {
-    assert.equal(revisionPlan(screen, wired), null);
-    const plan = revisionPlan(screen, [{ from: 1, to: 5, engaged: true }]);
+    assert.equal(revisionPlan(screen, wired, NODES), null);
+    const plan = revisionPlan(screen, [{ from: 1, to: 5, engaged: true }], NODES);
     assert.ok(plan);
     assert.deepEqual(plan.connections, [{ from: 1, to: 5, engaged: true }]);
-    assert.deepEqual(plan.holdLayout.positions, screen.positions);
-    assert.deepEqual(plan.holdLayout.benched, [5]);
+  });
+
+  it("brings the cards a restored wiring needs back from the bench", () => {
+    // The layout benches 5; the restored wiring feeds it, so it must come back.
+    assert.deepEqual(screen.benched, [5]);
+    const plan = revisionPlan(screen, [
+      { from: 0, to: 4, engaged: true },
+      { from: 4, to: 5, engaged: true },
+      { from: 5, to: 2, engaged: true },
+    ], NODES);
+    assert.ok(plan);
+    assert.equal(plan.benched.includes(5), false);
+    assert.ok(plan.positions[5]);
+    assert.ok(plan.positions[4]);
+    assert.ok(plan.holdLayout.benched.includes(5) === false);
+  });
+
+  it("leaves a card on the bench when the restored wiring does not use it", () => {
+    const plan = revisionPlan(screen, [{ from: 0, to: 2, engaged: true }], NODES);
+    assert.ok(plan);
+    assert.equal(plan.benched.includes(5), true);
+    assert.equal(plan.positions[5], undefined);
+  });
+
+  it("keeps a placed card where it is", () => {
+    const plan = revisionPlan(
+      { ...screen, positions: { ...screen.positions, 4: { x: 321, y: 77 } } },
+      [{ from: 0, to: 4, engaged: true }],
+      NODES,
+    );
+    assert.ok(plan);
+    assert.deepEqual(plan.positions[4], { x: 321, y: 77 });
   });
 });
 

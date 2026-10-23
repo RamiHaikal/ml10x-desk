@@ -108,14 +108,30 @@ export function saveRestorePlan(
   };
 }
 
-/** Restoring an earlier save puts its wiring on the board and keeps the cards where they are. */
-export function revisionPlan(current: BoardScreen, nextConnections: readonly Connection[]) {
+/**
+ * Restoring an earlier save puts its wiring on the board. Cards that are already
+ * placed stay where they are; cards on the bench that the restored wiring needs
+ * come back to the board, because a bench card has no ports and its wires could
+ * not be drawn or edited.
+ */
+export function revisionPlan(
+  current: BoardScreen,
+  nextConnections: readonly Connection[],
+  nodes: readonly BoardNode[],
+) {
   if (sameBoardConnections(current.connections, nextConnections)) return null;
+  const placed = placeBoard(nextConnections, nodes, {
+    positions: current.positions,
+    benched: [...current.benched],
+    revision: 0,
+  });
   return {
     connections: nextConnections.map((connection) => ({ ...connection })),
+    positions: placed.positions,
+    benched: placed.benched,
     holdLayout: {
-      positions: current.positions,
-      benched: [...current.benched],
+      positions: placed.positions,
+      benched: [...placed.benched],
     },
   };
 }

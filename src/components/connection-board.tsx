@@ -777,15 +777,18 @@ export function ConnectionBoard({
         benched: benchedRef.current,
       },
       request.connections,
+      nodesRef.current,
     );
     if (!plan) return;
     const nextHistory = pushBoardEdit(historyRef.current, {
       connections: plan.connections,
-      positions: positionsRef.current,
-      benched: [...benchedRef.current],
+      positions: plan.positions,
+      benched: [...plan.benched],
     });
     historyRef.current = nextHistory;
     setHistory(nextHistory);
+    setPositions(plan.positions);
+    setBenched([...plan.benched]);
     holdLayout.current = plan.holdLayout;
     skipConnectionRecord.current = true;
     connectionEdit.current = false;
