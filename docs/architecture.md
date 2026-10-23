@@ -40,7 +40,9 @@ src/
     synth-theme-bar.tsx   # Style field on App settings
     pedal-connection.tsx  # PedalConnection provider and usePedal
     preset-library.tsx    # presets workspace: bank list, preset list, Save, board host
-    device-memory.tsx     # Controller settings, connector cards, device option controls
+    controller-settings.tsx # controller settings, device options, Save
+    connector-cards.tsx   # per-connector names, spillover, stereo link, photos
+    device-memory.tsx     # barrel re-exporting the three screens
     connection-board.tsx  # zoomable routing graph for a preset
     pedal-picker.tsx      # assign pedals / generic photos to connectors
     ui/                   # Button, Card, Tabs, Select, …
