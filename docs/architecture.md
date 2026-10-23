@@ -43,7 +43,8 @@ src/
     controller-settings.tsx # controller settings, device options, Save
     connector-cards.tsx   # per-connector names, spillover, stereo link, photos
     device-memory.tsx     # barrel re-exporting the three screens
-    connection-board.tsx  # zoomable routing graph for a preset
+    connection-board.tsx  # zoomable routing graph: state, gestures, wires
+    jack-card.tsx         # one board card: ports, trace frame, bench variant
     pedal-picker.tsx      # assign pedals / generic photos to connectors
     ui/                   # Button, Card, Tabs, Select, …
   hooks/
