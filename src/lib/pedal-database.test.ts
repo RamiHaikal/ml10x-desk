@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   appendPresetRevision,
   openPedalDatabase,
+  pedalDatabasePath,
   readConnectionLayout,
   readPedalLibrary,
   readPresetRevisions,
@@ -24,6 +25,19 @@ after(() => {
 });
 
 describe("pedal database", () => {
+  it("keeps the desk file in the project data folder unless the desktop app sets a folder", () => {
+    const previous = process.env.ML10X_DATA_DIR;
+    delete process.env.ML10X_DATA_DIR;
+    assert.equal(pedalDatabasePath(), path.join(process.cwd(), "data", "ml10x-desk.sqlite"));
+    process.env.ML10X_DATA_DIR = `  ${directory}  `;
+    try {
+      assert.equal(pedalDatabasePath(), path.join(directory, "ml10x-desk.sqlite"));
+    } finally {
+      if (previous === undefined) delete process.env.ML10X_DATA_DIR;
+      else process.env.ML10X_DATA_DIR = previous;
+    }
+  });
+
   it("stores a pedal and the jack it is set on", () => {
     writePedalLibrary(database, {
       pedals: [{ id: "timeline", brand: "Strymon", name: "Timeline", image: "data:image/webp;base64,abc" }],

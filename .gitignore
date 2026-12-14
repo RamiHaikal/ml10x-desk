@@ -42,3 +42,7 @@ next-env.d.ts
 
 # local app database
 /data/
+
+# desktop app build output
+/desktop-build/
+/dist-desktop/

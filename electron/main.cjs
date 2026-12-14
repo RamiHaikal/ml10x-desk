@@ -1,0 +1,224 @@
+const { app, BrowserWindow, dialog, session, shell } = require("electron");
+const { spawn, spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
+const path = require("node:path");
+
+const DESKTOP_NAME = "ML10X Desk";
+const START_PORT = 4179;
+
+app.setPath("userData", path.join(app.getPath("appData"), DESKTOP_NAME));
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+}
+
+/** @type {import('electron').BrowserWindow | null} */
+let windowRef = null;
+/** @type {import('node:child_process').ChildProcess | null} */
+let serverProcess = null;
+/** @type {fs.WriteStream | null} */
+let serverLog = null;
+
+function bundleRoot() {
+  if (app.isPackaged) return process.resourcesPath;
+  return path.join(__dirname, "..", "desktop-build");
+}
+
+function dataDirectory() {
+  return path.join(app.getPath("userData"), "data");
+}
+
+function openServerLog() {
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  serverLog = fs.createWriteStream(path.join(app.getPath("userData"), "server.log"), { flags: "a" });
+  serverLog.write(`\n--- ${new Date().toISOString()} ---\n`);
+}
+
+function writeServerLog(chunk) {
+  serverLog?.write(chunk);
+}
+
+function seedDatabase(nodeExe) {
+  const target = path.join(dataDirectory(), "ml10x-desk.sqlite");
+  if (fs.existsSync(target)) return;
+  fs.mkdirSync(dataDirectory(), { recursive: true });
+  const seed = path.join(bundleRoot(), "seed", "ml10x-desk.sqlite");
+  if (fs.existsSync(seed)) {
+    fs.copyFileSync(seed, target);
+    return;
+  }
+  // Create the file before the server starts so the first API calls do not
+  // race each other on a brand-new database.
+  const created = spawnSync(
+    nodeExe,
+    ["-e", "const {DatabaseSync}=require('node:sqlite'); const db=new DatabaseSync(process.env.ML10X_DB_FILE); db.close();"],
+    {
+      windowsHide: true,
+      stdio: "ignore",
+      env: { ...process.env, ML10X_DB_FILE: target },
+    },
+  );
+  if (created.status !== 0) throw new Error("Could not create the desk database.");
+}
+
+function freePort(start) {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", () => {
+      if (start >= START_PORT + 20) reject(new Error("No free port for the desk server."));
+      else resolve(freePort(start + 1));
+    });
+    probe.once("listening", () => {
+      const address = probe.address();
+      const port = typeof address === "object" && address ? address.port : start;
+      probe.close(() => resolve(port));
+    });
+    probe.listen(start, "127.0.0.1");
+  });
+}
+
+function waitForServer(port) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      if (serverProcess?.exitCode !== null && serverProcess?.exitCode !== undefined) {
+        reject(new Error("The desk server stopped before the window opened."));
+        return;
+      }
+      const request = http.get({ hostname: "127.0.0.1", port, path: "/", timeout: 1000 }, (response) => {
+        response.resume();
+        if (response.statusCode && response.statusCode < 500) resolve(undefined);
+        else retry();
+      });
+      request.on("error", retry);
+      request.on("timeout", () => {
+        request.destroy();
+        retry();
+      });
+    };
+    const retry = () => {
+      if (Date.now() - started > 45000) reject(new Error("The desk server did not start."));
+      else setTimeout(attempt, 200);
+    };
+    attempt();
+  });
+}
+
+async function startServer() {
+  const root = bundleRoot();
+  const nodeExe = path.join(root, "node", "node.exe");
+  const standalone = path.join(root, "standalone");
+  const serverJs = path.join(standalone, "server.js");
+  if (!fs.existsSync(serverJs) || !fs.existsSync(nodeExe)) {
+    throw new Error("The desktop bundle is missing. Run npm run desktop:build first.");
+  }
+  seedDatabase(nodeExe);
+  const port = await freePort(START_PORT);
+  serverProcess = spawn(nodeExe, [serverJs], {
+    cwd: standalone,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: String(port),
+      HOSTNAME: "127.0.0.1",
+      ML10X_DATA_DIR: dataDirectory(),
+    },
+  });
+  serverProcess.stdout?.on("data", writeServerLog);
+  serverProcess.stderr?.on("data", writeServerLog);
+  await waitForServer(port);
+  return port;
+}
+
+function stopServer() {
+  const child = serverProcess;
+  serverProcess = null;
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === "win32" && child.pid) {
+    spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
+    return;
+  }
+  child.kill();
+}
+
+function allowMidi() {
+  // Web MIDI, including SysEx, is a Chromium permission. Grant it so Connect
+  // does not depend on a browser prompt the desktop window cannot show.
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return permission === "midi" || permission === "midiSysex";
+  });
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(permission === "midi" || permission === "midiSysex");
+  });
+}
+
+function attachNavigation(win, port) {
+  const ownOrigin = `http://127.0.0.1:${port}`;
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url.startsWith(ownOrigin)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith(ownOrigin)) return;
+    event.preventDefault();
+    shell.openExternal(url);
+  });
+}
+
+async function openDesk() {
+  openServerLog();
+  allowMidi();
+  let port;
+  try {
+    port = await startServer();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The desk server did not start.";
+    const logPath = path.join(app.getPath("userData"), "server.log");
+    dialog.showErrorBox(DESKTOP_NAME, `${detail}\n\n${logPath}`);
+    app.quit();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 640,
+    title: DESKTOP_NAME,
+    backgroundColor: "#2a3136",
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.removeMenu();
+  windowRef = win;
+  attachNavigation(win, port);
+  await win.loadURL(`http://127.0.0.1:${port}`);
+}
+
+if (gotLock) {
+  app.on("second-instance", () => {
+    if (!windowRef) return;
+    if (windowRef.isMinimized()) windowRef.restore();
+    windowRef.focus();
+  });
+
+  app.whenReady().then(openDesk).catch((error) => {
+    const detail = error instanceof Error ? error.message : "The desk could not open.";
+    dialog.showErrorBox(DESKTOP_NAME, detail);
+    app.quit();
+  });
+
+  app.on("before-quit", stopServer);
+  app.on("window-all-closed", () => {
+    stopServer();
+    app.quit();
+  });
+}

@@ -79,7 +79,9 @@ const PRESET_REVISION_TABLE = `
 `;
 
 export function pedalDatabasePath() {
-  return path.join(process.cwd(), "data", "ml10x-desk.sqlite");
+  const configured = process.env.ML10X_DATA_DIR?.trim();
+  const directory = configured ? configured : path.join(process.cwd(), "data");
+  return path.join(directory, "ml10x-desk.sqlite");
 }
 
 function assignmentColumns(database: DatabaseSync) {

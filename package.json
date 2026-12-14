@@ -2,10 +2,16 @@
   "name": "ml10x-desk",
   "version": "0.1.0",
   "private": true,
+  "author": "Rami Haikal",
+  "description": "Desk for a Morningstar ML10X loop switcher.",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 4179",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 4179",
+    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop": "electron .",
+    "dist:win": "npm run desktop:build && electron-builder --win dir && node scripts/install-desktop.mjs",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test \"src/lib/*.test.ts\"",
     "coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/lib/*.ts\" --test-coverage-exclude=\"src/lib/*.test.ts\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=88 --test \"src/lib/*.test.ts\""
@@ -15,7 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
     "lucide-react": "^1.57.0",
-    "next": "16.4.1",
+    "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "shadcn": "^4.21.5",
@@ -26,9 +32,45 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "build": {
+    "appId": "dev.ml10x.desk",
+    "productName": "ML10X Desk",
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop-build/standalone",
+        "to": "standalone"
+      },
+      {
+        "from": "desktop-build/node",
+        "to": "node"
+      },
+      {
+        "from": "desktop-build/seed",
+        "to": "seed"
+      }
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "afterPack": "scripts/after-pack.cjs",
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false
+    }
   }
 }

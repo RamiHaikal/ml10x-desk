@@ -11,7 +11,7 @@ Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style fiel
 | Tab | Role |
 | --- | --- |
 | **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal and used for live PC/CC; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
-| **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The Presets workspace fills the viewable screen; the list and the board scroll inside it. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
+| **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The section tabs stay full height above the workspace. The workspace fills the rest of the viewable screen; the list and the board scroll inside it, and a tall board does not collapse the tabs. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
 | **Loops** | Live CC engage / bypass / toggle for loops A–E tip/ring and all-loops (simple presets only) |
 | **Controller settings** | Device options (MIDI channel, Device ID, Input split, Loop bypass panel), connector names, loop short/send/return names, per-connector spillover, “Name on board”, stereo links on loops A–E, and pedal photos. Firmware and UUID stay read-only. Sticky Save shows dirty chips for pedal vs photos/links; device options, names, and spillover write to the pedal, library to SQLite. The desk then asks for the settings block and compares the fields that come back: a match says saved, a different reply says the pedal kept different settings and leaves the form dirty, and no reply says sent but unconfirmed. Name on board applies immediately (localStorage). Changing MIDI channel also updates the live PC/CC channel preference. |
 | **App settings** | Style field for the four synth skins. The choice is local to this browser and does not need a pedal connection. |
@@ -22,8 +22,9 @@ Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style fiel
 
 - **Next.js 16** (App Router), **React 19**, **Tailwind 4**, **Base UI / shadcn-style** components under `src/components/ui/`
 - Dev server: `npm run dev` → `http://127.0.0.1:4179` (also bound `0.0.0.0`). `allowedDevOrigins` includes `127.0.0.1` so hydration works when the host in the URL is not `localhost`.
+- Desktop app: `npm run dist:win` builds Electron plus a private Next.js standalone server and a bundled Node binary, then copies that app to `%LOCALAPPDATA%\Programs\ML10X Desk` and adds a Start menu shortcut (**ML10X Desk**). The unpacked build stays at `dist-desktop/win-unpacked/`. `scripts/after-pack.cjs` copies `node_modules` into the standalone server because electron-builder omits that folder. The window listens on `127.0.0.1` (port 4179, or the next free port) and grants Web MIDI, including SysEx. `npm run desktop` opens that window from `desktop-build/` without copying it into Program files. `output: "standalone"` is enabled only when `DESKTOP_BUILD=1` (`scripts/build-desktop.mjs`).
 - Tests: Node’s built-in test runner (`npm test`) on pure modules under `src/lib/*.test.ts`
-- Server-only persistence: Node `node:sqlite` → `data/ml10x-desk.sqlite` for the shared pedal library
+- Server-only persistence: Node `node:sqlite`. `npm run dev` uses `data/ml10x-desk.sqlite` in the project. The desktop app sets `ML10X_DATA_DIR` and uses `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. The first launch copies a seed of the project file when that file existed at build time and the app data file is not there yet. Later launches keep the app’s own file. Uninstall does not delete it.
 
 ## Folder map
 
@@ -74,6 +75,10 @@ src/
 data/
   ml10x-desk.sqlite       # pedal library and board arrangements (created at runtime)
 docs/                     # this documentation set
+electron/main.cjs         # desktop window, MIDI permission, private server
+scripts/build-desktop.mjs # standalone Next build, bundled node, database seed
+scripts/after-pack.cjs    # copy standalone node_modules into the packaged app
+scripts/install-desktop.mjs # current-user install and Start menu shortcut
 public/generics/          # stock pedal/jack images
 ```
 
@@ -204,6 +209,9 @@ npm test
 npm run coverage
 npm run lint
 npm run build
+npm run desktop      # window only, after desktop-build exists
+npm run desktop:build
+npm run dist:win     # build, then install for the current user (Start menu)
 ```
 
 `npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (90% lines, 75% branches, 88% functions) measures every `src/lib` module the tests load; components and API routes are outside that denominator (their request parsing lives in `api-input.ts`, which is tested). Do not cache-bust a module import in a test (`?v=…`): V8 credits coverage to the first URL, so the real file would look untested. Split the test file when a store's module state needs a fresh start. `.github/workflows/ci.yml` runs install, test, coverage, lint, and build on Node 22 for every push to `main` and every pull request. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.

@@ -38,6 +38,10 @@ Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
 
 Loop CC messages only affect the current simple preset. Until an output is connected, live messages are listed as not sent.
 
+## Desktop app
+
+`npm run dist:win` builds the desktop app and installs it for the current user: Start menu **ML10X Desk**, program files in `%LOCALAPPDATA%\Programs\ML10X Desk`. The app is an Electron window plus a private Next.js standalone server and a bundled Node binary. SQLite lives in `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite` (`ML10X_DATA_DIR`). The first launch seeds that file from `data/ml10x-desk.sqlite` when the project file existed at build time. `npm run dev` keeps using the project file. `npm run desktop` opens the window without installing. `scripts/after-pack.cjs` copies standalone `node_modules` into the package.
+
 ## Documentation rule
 
 After any change that affects behavior, APIs, storage, UI flows, or constraints, update the relevant files under `docs/`, plus `AGENTS.md` / `README.md` when the handoff or user overview would otherwise be wrong. Enforced by `.cursor/rules/keep-docs-current.mdc`.

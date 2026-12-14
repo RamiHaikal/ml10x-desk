@@ -19,6 +19,14 @@ npm run dev
 
 Open [http://127.0.0.1:4179](http://127.0.0.1:4179).
 
+## Install
+
+`npm run dist:win` builds a Windows app and installs it for the current user. Node and a separate browser are not required. The Start menu entry is **ML10X Desk**. The program files live in `%LOCALAPPDATA%\Programs\ML10X Desk`. The same build is also at `dist-desktop/win-unpacked/ML10X Desk.exe`.
+
+The app’s database is `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. The first launch copies the project database from `data/` when that file was present at build time. After that, the app keeps its own copy. Installing again does not wipe it.
+
+`npm run desktop` opens the same window from the project folder without copying it into Program files. `npm run dev` is still the way to work on the code in a browser. The browser and the installed app do not share `localStorage` (skin, last MIDI port). Presets stay on the pedal. Photos, stereo links, board layouts, and earlier saves follow the database each one is using.
+
 **App settings** has a Style field for four synth-software looks (Wavetable, Neon, Faceplate, Phosphor). Each one changes type, size, and how the controls sit, not only the colors. The choice stays in this browser and does not need the pedal connected.
 
 Use a browser with Web MIDI (Chrome, Edge, Opera, or Brave). The Connect tab lists MIDI outputs as soon as the browser allows it — pick the ML10X, Connect, allow SysEx. A loading overlay stays up until Edit presets is showing the preset the pedal is already using. Loops and Controller settings unlock then. Loop messages are not transmitted until an output is connected.
