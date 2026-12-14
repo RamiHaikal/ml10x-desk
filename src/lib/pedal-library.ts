@@ -166,6 +166,16 @@ export async function flushPedalLibrary() {
   }
 }
 
+/** Throw away unsaved edits: reload the library from the database and mark it clean. */
+export async function revertPedalLibrary() {
+  const response = await fetch("/api/pedals");
+  if (!response.ok) throw new Error("Could not reload the pedal library.");
+  const stored = libraryFromUnknown(await response.json()) ?? EMPTY_PEDAL_LIBRARY;
+  revision += 1;
+  savedRevision = revision;
+  adopt(stored);
+}
+
 export function hydratePedalLibrary() {
   if (typeof window === "undefined") return Promise.resolve();
   hydrating ??= (async () => {

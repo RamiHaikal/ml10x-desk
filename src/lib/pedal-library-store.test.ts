@@ -45,6 +45,31 @@ describe("pedal library store", () => {
     }
   });
 
+  it("reverts unsaved edits to the stored copy and clears the flag", async () => {
+    const stub = installFetch(() => jsonResponse({ pedals: [pedal], assignments: {}, links: [] }));
+    try {
+      lib.linkConnectors(2, 3, "left");
+      assert.equal(lib.isPedalLibraryDirty(), true);
+      await lib.revertPedalLibrary();
+      assert.equal(lib.isPedalLibraryDirty(), false);
+      assert.deepEqual(lib.getPedalSnapshot().links, []);
+    } finally {
+      stub.restore();
+    }
+  });
+
+  it("keeps unsaved edits when the revert cannot reach the database", async () => {
+    const stub = installFetch(() => jsonResponse({}, 500));
+    try {
+      lib.linkConnectors(2, 3, "left");
+      await assert.rejects(lib.revertPedalLibrary());
+      assert.equal(lib.isPedalLibraryDirty(), true);
+      lib.unlinkConnectors(2);
+    } finally {
+      stub.restore();
+    }
+  });
+
   it("adds, links, unlinks, and removes a pedal on a connector", () => {
     lib.addPedalToConnector(5, "p1");
     assert.equal(lib.pedalsOnConnector(lib.getPedalSnapshot(), 5).length, 1);

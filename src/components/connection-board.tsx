@@ -12,6 +12,8 @@ import {
 } from "react";
 import { Redo2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   createBoardHistory,
   pushBoardEdit,
@@ -54,6 +56,7 @@ import {
   connectionNameShown,
   getHiddenConnectionNames,
   getHiddenConnectionNamesServer,
+  setConnectionNamesShown,
   subscribeConnectionNames,
 } from "@/lib/connection-names";
 import {
@@ -1235,6 +1238,14 @@ export function ConnectionBoard({
       : selectedNode.ringGroup === null
         ? connectorName(connectors, selectedNode.tipGroup)
         : `${connectorName(connectors, selectedNode.tipGroup)} · ${connectorName(connectors, selectedNode.ringGroup)}`;
+  const selectedJackIds =
+    selectedNode === null
+      ? []
+      : [selectedNode.tipGroup, selectedNode.ringGroup]
+          .map((group) => (group === null ? null : connectorIdForGroup(group)))
+          .filter((id): id is number => id !== null);
+  const selectedNameShown =
+    selectedJackIds.length > 0 && selectedJackIds.every((id) => connectionNameShown(hiddenNames, id));
   const incoming = connections.flatMap((connection, index) =>
     selectedGroups.includes(connection.to) ? [{ connection, index }] : [],
   );
@@ -1651,6 +1662,20 @@ export function ConnectionBoard({
                 <p className="text-[10px] text-muted-foreground">
                   {`${incoming.length + outgoing.length} connection${incoming.length + outgoing.length === 1 ? "" : "s"}`}
                 </p>
+                {selectedJackIds.length > 0 ? (
+                  <Label
+                    className="mt-1.5 text-xs font-normal text-muted-foreground"
+                    title="Show the jack name on this card. Stays in this browser."
+                  >
+                    <Switch
+                      checked={selectedNameShown}
+                      aria-label={`Show the name on ${selectedTitle}`}
+                      data-panel-show-name=""
+                      onCheckedChange={(shown) => setConnectionNamesShown(selectedJackIds, shown)}
+                    />
+                    Name on card
+                  </Label>
+                ) : null}
               </div>
               <Button
                 type="button"

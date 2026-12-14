@@ -91,7 +91,15 @@ export function PedalFace({ connectorId }: { connectorId: number | null }) {
   );
 }
 
-export function PedalPicker({ connectorId }: { connectorId: number }) {
+/** One-line button (thumbnails + names) that opens the assign panel. Sized for a table row. */
+export function PedalPicker({
+  connectorId,
+  label,
+}: {
+  connectorId: number;
+  /** Jack name for the button's accessible label. */
+  label?: string;
+}) {
   const library = usePedalLibrary();
   const assigned = pedalsOnConnector(library, connectorId);
   const listId = useId();
@@ -185,40 +193,31 @@ export function PedalPicker({ connectorId }: { connectorId: number }) {
   }
 
   if (!assigning) {
+    const names = assigned.map(pedalLabel).join(" › ");
     return (
-      <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-muted"
+        aria-label={assigned.length > 0 ? `Change pedal on ${label ?? "this jack"}: ${names}` : `Assign a pedal to ${label ?? "this jack"}`}
+        data-pedal-picker={connectorId}
+        onClick={() => {
+          setAssigning(true);
+          setError(null);
+        }}
+      >
         {assigned.length > 0 ? (
-          <div className="flex flex-col gap-1.5">
-            {assigned.map((pedal, index) => (
-              <div key={`${pedal.id}-${index}`} className="flex items-center gap-2">
-                <img src={pedal.image} alt="" className="h-10 w-auto max-w-20 shrink-0 object-contain" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm">{pedalLabel(pedal)}</p>
-                  <button
-                    type="button"
-                    className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-                    onClick={() => removePedalFromConnector(connectorId, index)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => {
-            setAssigning(true);
-            setError(null);
-          }}
-        >
-          {assigned.length > 0 ? "Assign another" : "Assign pedal"}
-        </Button>
-      </div>
+          <>
+            <span className="flex shrink-0 items-center gap-0.5">
+              {assigned.slice(0, 3).map((pedal, index) => (
+                <img key={`${pedal.id}-${index}`} src={pedal.image} alt="" className="h-8 w-auto max-w-10 object-contain" />
+              ))}
+            </span>
+            <span className="truncate">{names}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">+ Pedal</span>
+        )}
+      </button>
     );
   }
 
