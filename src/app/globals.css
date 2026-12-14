@@ -425,13 +425,13 @@
 [data-desk-shell][data-section="presets"] [data-desk-tabs],
 [data-desk-shell][data-section="presets"] [data-preset-panel] {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   overflow: hidden;
 }
 
 [data-desk-shell][data-section="presets"] main {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   overflow: hidden;
   padding-bottom: 0;
 }

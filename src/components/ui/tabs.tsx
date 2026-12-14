@@ -13,7 +13,7 @@ function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
   return (
     <TabsPrimitive.List
       className={cn(
-        "flex gap-1 overflow-x-auto rounded-xl bg-muted/70 p-1 ring-1 ring-foreground/10",
+        "flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-muted/70 p-1 ring-1 ring-foreground/10",
         className,
       )}
       {...props}
