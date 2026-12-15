@@ -42,7 +42,7 @@ Loop CC messages only affect the current simple preset. Until an output is conne
 
 ## Desktop app
 
-`npm run dist:win` builds the desktop app and installs it for the current user: Start menu **ML10X Desk**, program files in `%LOCALAPPDATA%\Programs\ML10X Desk`. The app is an Electron window plus a private Next.js standalone server and a bundled Node binary. SQLite lives in `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite` (`ML10X_DATA_DIR`). The first launch seeds that file from `data/ml10x-desk.sqlite` when the project file existed at build time. `npm run dev` keeps using the project file. `npm run desktop` opens the window without installing. `scripts/after-pack.cjs` copies standalone `node_modules` into the package.
+`npm run dist:win` builds the desktop app and installs it for the current user: Start menu **ML10X Desk**, program files in `%LOCALAPPDATA%\Programs\ML10X Desk`. The app is an Electron window plus a private Next.js standalone server and a bundled Node binary. SQLite lives in `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite` (`ML10X_DATA_DIR`). The first launch seeds that file from `data/ml10x-desk.sqlite` when the project file existed at build time. `npm run dev` keeps using the project file. `npm run desktop` opens the window without installing. `scripts/after-pack.cjs` copies standalone `node_modules` into the package. `scripts/build-desktop.mjs` clears Next’s saved page cache before compiling so the installed window does not keep an older stylesheet.
 
 ## Documentation rule
 

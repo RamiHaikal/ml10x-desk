@@ -38,7 +38,7 @@ Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
 
 Loop CC messages only affect the current **simple** preset. Until an output is connected, live messages are not sent (logged as not transmitted).
 
-`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing.
+`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing. The desktop build clears Next’s saved page cache first, so an older prerender cannot keep the previous stylesheet.
 
 ## What to do next
 

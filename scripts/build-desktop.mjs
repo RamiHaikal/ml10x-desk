@@ -35,6 +35,16 @@ function snapshotDatabase(source, dest) {
   }
 }
 
+// A previous build can leave a prerender whose HTML still points at old CSS and JS.
+// Next will keep serving that copy when the page key matches, so the desktop window
+// stays on the previous UI. Drop it before compiling.
+for (const stale of [
+  path.join(projectRoot, ".next", "server", "route-cache"),
+  path.join(projectRoot, ".next", "cache"),
+]) {
+  fs.rmSync(stale, { recursive: true, force: true });
+}
+
 run(process.execPath, [path.join(projectRoot, "node_modules", "next", "dist", "bin", "next"), "build"], {
   ...process.env,
   DESKTOP_BUILD: "1",
