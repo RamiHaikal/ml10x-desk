@@ -76,7 +76,7 @@ src/
     synth-theme.ts        # synth skin ids and localStorage choice
     desk-backup.ts        # backup file shape (pedal section and local section)
     connection-names.ts   # which connector names show on the board
-    generic-photos.ts     # local stock images under public/generics/
+    generic-photos.ts     # drawn generic images under public/generics/
   types/
     node-sqlite.d.ts
 data/
@@ -90,7 +90,7 @@ scripts/install-desktop.mjs # current-user copy install and Start menu shortcut
 scripts/installer.nsh     # setup hook: drop a stale Next route cache after install
 scripts/make-icon.mjs     # assets/icon/*.svg -> build/icon.ico and build/icon.png
 scripts/patch-electron-builder.cjs # NSIS uninstaller stub from temp; 7-Zip unpack keeps the bar moving forward
-public/generics/          # stock pedal/jack images
+public/generics/          # generic guitar and plug images, rendered from assets/generics/*.svg by npm run generics (drawn for this project; the .jpg paths stay because saved libraries point at them)
 ```
 
 ## Two MIDI paths
