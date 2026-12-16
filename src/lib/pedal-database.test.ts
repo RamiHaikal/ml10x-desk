@@ -9,8 +9,10 @@ import {
   openPedalDatabase,
   pedalDatabasePath,
   readConnectionLayout,
+  readDeskArchive,
   readPedalLibrary,
   readPresetRevisions,
+  replaceDeskArchive,
   writeConnectionLayout,
   writePedalLibrary,
 } from "./pedal-database.ts";
@@ -181,5 +183,29 @@ describe("pedal database", () => {
     assert.equal(stored[0]?.name, "");
     assert.equal(stored[0]?.connections[0]?.to, 4);
     upgraded.close();
+  });
+
+  it("replaces the library, layouts, and earlier saves from a backup", () => {
+    writePedalLibrary(database, {
+      pedals: [{ id: "old", brand: "Boss", name: "DS-1", image: "data:image/webp;base64,old" }],
+      assignments: { "0": ["old"] },
+      links: [],
+    });
+    const restored = replaceDeskArchive(database, {
+      library: {
+        pedals: [{ id: "timeline", brand: "Strymon", name: "Timeline", image: "data:image/webp;base64,new" }],
+        assignments: { "4": ["timeline"] },
+        links: [],
+      },
+      layouts: [{ bank: 1, preset: 2, layout: { positions: { 4: { x: 8, y: 9 } }, benched: [2], revision: 4 } }],
+      revisions: [
+        { bank: 1, preset: 2, savedAt: 1, name: "First", connections: [] },
+        { bank: 1, preset: 2, savedAt: 2, name: "Second", connections: [{ from: 4, to: 5, engaged: true }] },
+      ],
+    });
+    assert.equal(restored.library.pedals.some((pedal) => pedal.id === "old"), false);
+    assert.equal(restored.library.pedals[0]?.name, "Timeline");
+    assert.equal(restored.layouts[0]?.layout.revision, 4);
+    assert.equal(readDeskArchive(database).revisions.at(-1)?.name, "Second");
   });
 });

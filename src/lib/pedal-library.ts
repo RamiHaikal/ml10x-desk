@@ -145,6 +145,13 @@ function publish(next: PedalLibrary) {
   adopt(next);
 }
 
+/** Take a restored library as the saved copy and tell the open screens. */
+export function replacePedalLibrary(library: PedalLibrary) {
+  revision += 1;
+  savedRevision = revision;
+  adopt(library);
+}
+
 export function isPedalLibraryDirty() {
   ensureLoaded();
   return revision !== savedRevision;

@@ -10,6 +10,22 @@ const EMPTY_LAYOUT: BoardLayout = { positions: {}, benched: null, revision: 0 };
 
 const memory = new Map<string, BoardLayout>();
 let syncing: Promise<void> | null = null;
+let layoutEpoch = 0;
+const layoutListeners = new Set<() => void>();
+
+export function subscribeBoardLayouts(listener: () => void) {
+  layoutListeners.add(listener);
+  return () => layoutListeners.delete(listener);
+}
+
+export function boardLayoutEpoch() {
+  return layoutEpoch;
+}
+
+function layoutsChanged() {
+  layoutEpoch += 1;
+  for (const listener of layoutListeners) listener();
+}
 
 function layoutId(bank: number, preset: number) {
   return `${bank}.${preset}`;
@@ -139,6 +155,28 @@ export function saveBoardLayout(
   memory.set(layoutId(bank, preset), layout);
   writeLocal(bank, preset, layout);
   void putLayout(bank, preset, layout).catch(() => {});
+}
+
+/** Drop the browser copies so a restored database is the one the board draws. */
+export function clearBoardLayoutStorage() {
+  memory.clear();
+  if (typeof window === "undefined") return;
+  const keys: string[] = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (!key) continue;
+    if (key.startsWith("ml10x-desk.connection-layout.v3.") || key.startsWith("ml10x-desk.connection-layout.v2.")) {
+      keys.push(key);
+    }
+  }
+  for (const key of keys) window.localStorage.removeItem(key);
+}
+
+/** Replace the cached arrangements with a restored backup and tell the open board. */
+export function installRestoredLayouts(layouts: readonly { bank: number; preset: number; layout: BoardLayout }[]) {
+  clearBoardLayoutStorage();
+  for (const row of layouts) adopt(row.bank, row.preset, row.layout);
+  layoutsChanged();
 }
 
 /** Pull every saved arrangement from SQLite and upload any browser-only copy. */

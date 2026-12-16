@@ -15,14 +15,20 @@ import {
   activePreset,
   buildControllerSettings,
   buildPreset,
+  buildPresetUpload,
   buildRequest,
   cleanPresetName,
   emptyMemory,
   keepOpenBankNames,
   mergeBankNames,
+  ML10X_BANK_COUNT,
+  ML10X_PRESETS_PER_BANK,
   presetNeedsAdvanced,
   remember,
   sameConnectionSet,
+  takeSysexFrames,
+  REQUEST_BACKUP_DUMP,
+  type MatrixRow,
   selectBank,
   selectPreset,
   type Connection,
@@ -65,6 +71,14 @@ export const SESSION_TIMING = {
   settingsConfirm: 1500,
   /** How often the waits sample. */
   tick: 20,
+  /** Longest wait for the backup dump to finish. */
+  dumpCap: 120000,
+  /** How long a backup upload waits for the pedal to ask for the next preset. */
+  dumpUpload: 5000,
+  /** How long to wait after the finished signal. The pedal can still be storing. */
+  dumpUploadEnd: 20000,
+  /** Give up when the dump goes this long with no message before it finishes. */
+  dumpStall: 2500,
 } as const;
 
 const realClock: SessionClock = {
@@ -89,6 +103,70 @@ export type BankLoadResult =
   | { ok: false; reason: "busy" | "cancelled" | "no-names" };
 
 export type SavePresetResult = "saved" | "name-rejected" | "rejected" | "unavailable" | "busy" | "cancelled";
+
+export type SavePresetOptions = {
+  /** Chooses the simple or advanced write. Omitted keeps the pedal's current mode. */
+  advanced?: boolean;
+  tipTrails?: number | null;
+  ringTrails?: number | null;
+};
+
+export type PedalTransferProgress = {
+  bank: number;
+  preset: number;
+  /** How many slots have been finished, counting from 1. */
+  index: number;
+  total: number;
+};
+
+/** One preset as stored in a desk backup. `advanced` is the mode to write back. */
+export type CapturedPreset = {
+  bank: number;
+  preset: number;
+  name: string;
+  advanced: boolean;
+  tipTrails: number | null;
+  ringTrails: number | null;
+  connections: Connection[];
+  /** Field 19. Null when the body did not include it. */
+  bypass: number | null;
+  /** Dump fields 48–63. Null when the body listed sources in fields 0–15 instead. */
+  matrix: MatrixRow[] | null;
+};
+
+/** Controller settings plus every preset a capture read. Firmware and UUID are identity, not something to write back. */
+export type CapturedPedal = {
+  firmware: string | null;
+  uuid: string | null;
+  midiChannel: number | null;
+  deviceId: number | null;
+  inputSplit: boolean | null;
+  loopBypassPersistent: boolean | null;
+  includeInTrails: number[] | null;
+  connectors: DeviceMemory["connectors"];
+  presets: CapturedPreset[];
+};
+
+export type PedalTransferResult =
+  | { ok: true; pedal: CapturedPedal; log?: string }
+  | {
+      ok: false;
+      reason:
+        | "busy"
+        | "cancelled"
+        | "no-body"
+        | "no-names"
+        | "rejected"
+        | "name-rejected"
+        | "unavailable"
+        | "different"
+        | "no-reply"
+        | "unfinished";
+      bank?: number;
+      preset?: number;
+      /** MIDI lines from this transfer, for the restore screen. */
+      log?: string;
+    };
 
 /** Move a body the pedal sent for one preset onto another, for a bank the pedal has not selected yet. */
 export function copyPresetBody(
@@ -128,6 +206,10 @@ export function copyPresetBody(
   return { ...memory, presets };
 }
 
+function hexBytes(bytes: number[]) {
+  return bytes.map((byte) => byte.toString(16).padStart(2, "0")).join(" ");
+}
+
 export class Ml10xSession {
   private readonly transport: SessionTransport;
   private readonly clock: SessionClock;
@@ -137,8 +219,15 @@ export class Ml10xSession {
   private handler: ((view: SysexView) => void) | null = null;
   private running = false;
   private stopped = false;
+  /** Set by a backup or restore the user stopped. Waits return early; the session stays open. */
+  private cancelRequested = false;
   /** The bank the pedal is currently on. Saves and loads select it first. */
   private bank: number | null = null;
+  /** Bytes of a SysEx message that arrived split across MIDI packets. */
+  private pendingSysex: number[] = [];
+  /** While a restore upload is running, MIDI lines are kept for the App settings log. */
+  private traceEnabled = false;
+  private traceLines: string[] = [];
 
   constructor(options: {
     transport: SessionTransport;
@@ -161,10 +250,23 @@ export class Ml10xSession {
 
   /** Feed one SysEx message from the pedal. Chunks are reassembled first. */
   receive(bytes: number[]) {
-    for (const view of this.assembler.push(bytes)) {
-      this.state = remember(this.state, view);
-      this.onMemory?.(this.state, view);
-      this.handler?.(view);
+    const taken = takeSysexFrames(this.pendingSysex.concat(bytes));
+    this.pendingSysex = taken.rest;
+    if (this.traceEnabled && taken.frames.length === 0 && bytes.includes(0xf0)) {
+      this.trace(`IN unparsed len ${bytes.length} ${hexBytes(bytes.slice(0, 16))}`);
+    }
+    for (const frame of taken.frames) {
+      const views = this.assembler.push(frame);
+      if (this.traceEnabled && views.length === 0) this.trace(`IN held len ${frame.length}`);
+      for (const view of views) {
+        if (this.traceEnabled) {
+          const [kind = 0, sub = 0, preset = 0, bank = 0] = view.functions;
+          this.trace(`IN ${kind}/${sub} bank ${bank} preset ${preset} len ${frame.length}`);
+        }
+        this.state = remember(this.state, view);
+        this.onMemory?.(this.state, view);
+        this.handler?.(view);
+      }
     }
   }
 
@@ -306,19 +408,24 @@ export class Ml10xSession {
     preset: number,
     connections: readonly Connection[],
     name: string,
+    options?: SavePresetOptions,
   ): Promise<SavePresetResult> {
     if (this.stopped) return "cancelled";
     if (this.running) return "busy";
     const existing = this.state.presets.find(
       (item) => item.bank === bank && item.preset === preset && item.hasBody,
     );
-    if (!existing) return "unavailable";
+    if (!existing && options?.advanced === undefined) return "unavailable";
     const writtenName = cleanPresetName(name);
-    const advanced = existing.advanced === true || presetNeedsAdvanced(connections);
+    const advanced = options?.advanced ?? (existing?.advanced === true || presetNeedsAdvanced(connections));
     const nextPreset: PresetMemory = {
-      ...existing,
+      bank,
+      preset,
       name: writtenName,
       advanced,
+      tipTrails: options && "tipTrails" in options ? options.tipTrails ?? null : existing?.tipTrails ?? null,
+      ringTrails: options && "ringTrails" in options ? options.ringTrails ?? null : existing?.ringTrails ?? null,
+      hasBody: existing?.hasBody ?? false,
       connections: connections.map((connection) => ({ ...connection })),
     };
     this.running = true;
@@ -445,6 +552,243 @@ export class Ml10xSession {
     return true;
   }
 
+  /** Ask the in-progress backup or restore to stop after the current wait. The session stays open. */
+  requestCancel() {
+    this.cancelRequested = true;
+  }
+
+  /**
+   * Read controller settings and every preset slot from the pedal's backup dump.
+   * Nothing is written. `bounds` is for tests; the desk expects all 512 slots.
+   * A slot missing from the dump is read on its own. The preset that was open is selected again.
+   */
+  async capturePedal(
+    report?: (progress: PedalTransferProgress) => void,
+    bounds: { banks: number; presets: number } = { banks: ML10X_BANK_COUNT, presets: ML10X_PRESETS_PER_BANK },
+  ): Promise<PedalTransferResult> {
+    if (this.running) return { ok: false, reason: "busy" };
+    if (this.stopped) return { ok: false, reason: "cancelled" };
+    this.cancelRequested = false;
+    const banks = Math.min(ML10X_BANK_COUNT, Math.max(0, bounds.banks));
+    const presetsPerBank = Math.min(ML10X_PRESETS_PER_BANK, Math.max(0, bounds.presets));
+    const total = banks * presetsPerBank;
+    const home = activePreset(this.state);
+    const seen = new Set<number>();
+    this.running = true;
+    this.state = { ...this.state, dumpComplete: false };
+    let lastMessageAt = 0;
+    this.handler = (message) => {
+      lastMessageAt = this.clock.now();
+      const [kind, , preset = 0, bank = 0] = message.functions;
+      if (kind !== 7 || bank >= banks || preset >= presetsPerBank) return;
+      const key = bank * ML10X_PRESETS_PER_BANK + preset;
+      if (seen.has(key)) return;
+      seen.add(key);
+      report?.({ bank, preset, index: seen.size, total });
+    };
+    try {
+      this.transport.send(buildRequest(REQUEST_BACKUP_DUMP));
+      const started = this.clock.now();
+      let quiet = 0;
+      while (this.clock.now() - started < SESSION_TIMING.dumpCap) {
+        if (this.cancelRequested) return { ok: false, reason: "cancelled" };
+        if (this.stopped) return { ok: false, reason: "cancelled" };
+        if (this.state.dumpComplete && quiet >= SESSION_TIMING.dumpQuiet) break;
+        const mark = lastMessageAt;
+        await this.clock.delay(SESSION_TIMING.tick);
+        quiet = mark !== 0 && mark === lastMessageAt ? quiet + SESSION_TIMING.tick : 0;
+        if (!this.state.dumpComplete && quiet >= SESSION_TIMING.dumpStall) break;
+      }
+      if (this.cancelRequested || this.stopped) return { ok: false, reason: "cancelled" };
+      this.handler = null;
+      this.running = false;
+      for (let bank = 0; bank < banks; bank += 1) {
+        for (let preset = 0; preset < presetsPerBank; preset += 1) {
+          const key = bank * ML10X_PRESETS_PER_BANK + preset;
+          if (seen.has(key)) continue;
+          if (this.cancelRequested) return { ok: false, reason: "cancelled", bank, preset };
+          const loaded = await this.loadPreset(bank, preset);
+          if (this.cancelRequested) return { ok: false, reason: "cancelled", bank, preset };
+          if (!loaded.ok) return { ok: false, reason: loaded.reason, bank, preset };
+          seen.add(key);
+          report?.({ bank, preset, index: seen.size, total });
+        }
+      }
+      const captured: CapturedPreset[] = [];
+      for (let bank = 0; bank < banks; bank += 1) {
+        for (let preset = 0; preset < presetsPerBank; preset += 1) {
+          const body = this.state.presets.find((item) => item.bank === bank && item.preset === preset && item.hasBody);
+          if (!body) return { ok: false, reason: "no-body", bank, preset };
+          captured.push({
+            bank,
+            preset,
+            name: body.name,
+            advanced: body.advanced === true,
+            tipTrails: body.tipTrails,
+            ringTrails: body.ringTrails,
+            connections: body.connections.map((connection) => ({ ...connection })),
+            bypass: body.bypass ?? null,
+            matrix: body.matrix ? body.matrix.map((row): MatrixRow => [row[0] ?? 0, row[1] ?? 0, row[2] ?? 0]) : null,
+          });
+        }
+      }
+      return { ok: true, pedal: this.capturedPedal(captured) };
+    } finally {
+      this.handler = null;
+      this.running = false;
+      this.cancelRequested = false;
+      if (home && !this.stopped) await this.loadPreset(home.bank, home.preset);
+    }
+  }
+
+  /**
+   * Write each preset in `pedal.presets`. A capture that still has every dump mask
+   * uses the pedal's upload: `[8, 0]`, one preset each time the pedal asks, controller
+   * settings on the next ask, then `[8, 1]`. An older file writes settings, reads
+   * them back, and saves each preset on its own. Stops at the first missed reply.
+   * Slots already written stay written.
+   */
+  async restorePedal(
+    pedal: CapturedPedal,
+    report?: (progress: PedalTransferProgress) => void,
+  ): Promise<PedalTransferResult> {
+    if (this.running) return { ok: false, reason: "busy" };
+    if (this.stopped) return { ok: false, reason: "cancelled" };
+    this.cancelRequested = false;
+    const total = pedal.presets.length;
+    try {
+      if (pedal.presets.length > 0 && pedal.presets.every((preset) => preset.matrix?.length === 16)) {
+        return await this.uploadCapturedPresets(pedal, report);
+      }
+      const next = this.settingsFromCapture(pedal);
+      if (!this.saveControllerSettings(next)) return { ok: false, reason: "busy" };
+      const confirmed = await this.confirmControllerSettings(next);
+      if (this.cancelRequested) return { ok: false, reason: "cancelled" };
+      if (confirmed !== "confirmed") return { ok: false, reason: confirmed };
+      for (let index = 0; index < pedal.presets.length; index += 1) {
+        const preset = pedal.presets[index];
+        if (!preset) continue;
+        if (this.cancelRequested) return { ok: false, reason: "cancelled", bank: preset.bank, preset: preset.preset };
+        const written = await this.savePreset(preset.bank, preset.preset, preset.connections, preset.name, {
+          advanced: preset.advanced,
+          tipTrails: preset.tipTrails,
+          ringTrails: preset.ringTrails,
+        });
+        if (this.cancelRequested) return { ok: false, reason: "cancelled", bank: preset.bank, preset: preset.preset };
+        if (written !== "saved") {
+          const reason = written === "busy" ? "unavailable" : written === "cancelled" ? "cancelled" : written;
+          return { ok: false, reason, bank: preset.bank, preset: preset.preset };
+        }
+        report?.({ bank: preset.bank, preset: preset.preset, index: index + 1, total });
+      }
+      return { ok: true, pedal };
+    } finally {
+      this.cancelRequested = false;
+    }
+  }
+
+  /**
+   * Write presets that still have the dump masks. The pedal replies kind 8 sub 2
+   * each time it is ready for another message. Controller settings go out on the
+   * ask after the last preset. Kind 8 sub 1 from the pedal ends the upload.
+   */
+  private async uploadCapturedPresets(
+    pedal: CapturedPedal,
+    report?: (progress: PedalTransferProgress) => void,
+  ): Promise<PedalTransferResult> {
+    const presets = pedal.presets;
+    let ready = 0;
+    let finished = false;
+    this.traceLines = [];
+    this.traceEnabled = true;
+    this.running = true;
+    const send = (bytes: number[], label: string) => {
+      this.trace(`OUT ${label} len ${bytes.length}`);
+      this.transport.send(bytes);
+    };
+    const withLog = <T extends PedalTransferResult>(result: T): T => ({ ...result, log: this.traceLines.join("\n") });
+    this.handler = (message) => {
+      const [kind, sub] = message.functions;
+      if (kind === 8 && sub === 2) ready += 1;
+      if (kind === 8 && sub === 1) finished = true;
+    };
+    const waitForAsk = async (since: number, preset: CapturedPreset) => {
+      const got = await this.waitFor(() => ready > since, SESSION_TIMING.dumpUpload, SESSION_TIMING.tick);
+      if (this.cancelRequested || this.stopped) {
+        return { ok: false as const, reason: "cancelled" as const, bank: preset.bank, preset: preset.preset };
+      }
+      if (!got) return { ok: false as const, reason: "no-reply" as const, bank: preset.bank, preset: preset.preset };
+      return null;
+    };
+    try {
+      let seen = ready;
+      send(buildRequest([8, 0, 0]), "8/0");
+      for (let index = 0; index < presets.length; index += 1) {
+        const preset = presets[index];
+        const matrix = preset?.matrix;
+        if (!preset || !matrix) continue;
+        const stalled = await waitForAsk(seen, preset);
+        if (stalled) return withLog(stalled);
+        seen = ready;
+        send(buildPresetUpload({ ...preset, matrix }), `8/2 bank ${preset.bank} preset ${preset.preset}`);
+        report?.({ bank: preset.bank, preset: preset.preset, index: index + 1, total: presets.length });
+      }
+      const last = presets[presets.length - 1];
+      if (last && !finished) {
+        const stalled = await waitForAsk(seen, last);
+        if (stalled && !finished) return withLog(stalled);
+        seen = ready;
+      }
+      const settings = this.settingsFromCapture(pedal);
+      send(buildControllerSettings(settings), "6/1 settings");
+      this.state = settings;
+      this.emit();
+      if (last && !finished) {
+        const stalled = await waitForAsk(seen, last);
+        if (stalled && !finished) return withLog({ ok: false, reason: "unfinished" });
+      }
+      send(buildRequest([8, 1, 0]), "8/1");
+      const ended = finished || (await this.waitFor(() => finished, SESSION_TIMING.dumpUploadEnd, SESSION_TIMING.tick));
+      if (this.cancelRequested || this.stopped) return withLog({ ok: false, reason: "cancelled" });
+      if (!ended) return withLog({ ok: false, reason: "unfinished" });
+      return withLog({ ok: true, pedal });
+    } finally {
+      this.traceEnabled = false;
+      this.handler = null;
+      this.running = false;
+    }
+  }
+
+  private capturedPedal(presets: CapturedPreset[]): CapturedPedal {
+    return {
+      firmware: this.state.firmware,
+      uuid: this.state.uuid,
+      midiChannel: this.state.midiChannel,
+      deviceId: this.state.deviceId,
+      inputSplit: this.state.inputSplit,
+      loopBypassPersistent: this.state.loopBypassPersistent,
+      includeInTrails: this.state.includeInTrails ? [...this.state.includeInTrails] : null,
+      connectors: this.state.connectors.map((connector) => ({ ...connector })),
+      presets,
+    };
+  }
+
+  private settingsFromCapture(pedal: CapturedPedal): DeviceMemory {
+    const byId = new Map(pedal.connectors.map((connector) => [connector.id, connector]));
+    return {
+      ...this.state,
+      midiChannel: pedal.midiChannel,
+      deviceId: pedal.deviceId,
+      inputSplit: pedal.inputSplit,
+      loopBypassPersistent: pedal.loopBypassPersistent,
+      includeInTrails: pedal.includeInTrails ? [...pedal.includeInTrails] : this.state.includeInTrails,
+      connectors: this.state.connectors.map((connector) => {
+        const next = byId.get(connector.id);
+        return next ? { ...connector, ...next } : connector;
+      }),
+    };
+  }
+
   /** Leave the editor session. Safe to call more than once. */
   leave() {
     if (this.stopped) return;
@@ -463,6 +807,10 @@ export class Ml10xSession {
     this.handler = null;
   }
 
+  private trace(line: string) {
+    this.traceLines.push(line);
+  }
+
   private emit() {
     // A state change without a new message still has to reach the UI.
     this.onMemory?.(this.state, null);
@@ -471,8 +819,9 @@ export class Ml10xSession {
   private async waitFor(ready: () => boolean, cap: number, tick: number) {
     const started = this.clock.now();
     while (!ready() && this.clock.now() - started < cap) {
+      if (this.stopped || this.cancelRequested) return false;
       await this.clock.delay(tick);
-      if (this.stopped) return false;
+      if (this.stopped || this.cancelRequested) return false;
     }
     return ready();
   }

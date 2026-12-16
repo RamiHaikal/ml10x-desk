@@ -333,3 +333,136 @@ export function appendSharedPresetRevision(
 ) {
   return appendPresetRevision(sharedDatabase(), bank, preset, connections, { name });
 }
+
+export type ArchiveRevision = {
+  bank: number;
+  preset: number;
+  savedAt: number;
+  name: string;
+  connections: Connection[];
+};
+
+function archiveRevision(row: unknown): ArchiveRevision | null {
+  const record = row as { bank?: unknown; preset?: unknown; saved_at?: unknown; name?: unknown; connections?: unknown };
+  if (typeof record.bank !== "number" || typeof record.preset !== "number" || typeof record.saved_at !== "number") {
+    return null;
+  }
+  if (typeof record.connections !== "string") return null;
+  if (record.name !== undefined && typeof record.name !== "string") return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(record.connections);
+  } catch {
+    return null;
+  }
+  const connections = connectionsFromUnknown(parsed);
+  if (!connections) return null;
+  return {
+    bank: record.bank,
+    preset: record.preset,
+    savedAt: record.saved_at,
+    name: record.name ?? "",
+    connections,
+  };
+}
+
+export function readArchiveRevisions(database: DatabaseSync) {
+  ensureRevisionNameColumn(database);
+  const rows = database
+    .prepare(
+      `SELECT bank, preset, saved_at, name, connections FROM preset_revisions ORDER BY saved_at, id`,
+    )
+    .all();
+  return rows.flatMap((row) => {
+    const revision = archiveRevision(row);
+    return revision ? [revision] : [];
+  });
+}
+
+export type DeskArchive = {
+  library: ReturnType<typeof readPedalLibrary>;
+  layouts: ReturnType<typeof readConnectionLayouts>;
+  revisions: ArchiveRevision[];
+};
+
+export function readDeskArchive(database: DatabaseSync): DeskArchive {
+  return {
+    library: readPedalLibrary(database),
+    layouts: readConnectionLayouts(database),
+    revisions: readArchiveRevisions(database),
+  };
+}
+
+/** Replace the library, board layouts, and earlier saves. Keeps the newest 20 revisions of each preset. */
+export function replaceDeskArchive(database: DatabaseSync, archive: DeskArchive) {
+  const groups = new Map<string, ArchiveRevision[]>();
+  for (const revision of archive.revisions) {
+    const key = `${revision.bank}.${revision.preset}`;
+    const list = groups.get(key) ?? [];
+    list.push(revision);
+    groups.set(key, list);
+  }
+  const revisions: ArchiveRevision[] = [];
+  for (const list of groups.values()) {
+    const newest = [...list].sort((left, right) => left.savedAt - right.savedAt).slice(-PRESET_REVISION_LIMIT);
+    revisions.push(...newest);
+  }
+  revisions.sort((left, right) => left.savedAt - right.savedAt || left.bank - right.bank || left.preset - right.preset);
+  const insertPedal = database.prepare("INSERT INTO pedals (id, brand, name, image) VALUES (?, ?, ?, ?)");
+  const insertAssignment = database.prepare(
+    "INSERT INTO assignments (connector_id, position, pedal_id) VALUES (?, ?, ?)",
+  );
+  const insertLink = database.prepare("INSERT INTO stereo_links (left_id, right_id) VALUES (?, ?)");
+  const insertLayout = database.prepare(
+    `INSERT INTO connection_layouts (bank, preset, positions, benched, revision) VALUES (?, ?, ?, ?, ?)`,
+  );
+  const insertRevision = database.prepare(
+    `INSERT INTO preset_revisions (bank, preset, saved_at, connections, name) VALUES (?, ?, ?, ?, ?)`,
+  );
+  const known = new Set(archive.library.pedals.map((pedal) => pedal.id));
+  database.exec("BEGIN");
+  try {
+    database.exec("DELETE FROM assignments");
+    database.exec("DELETE FROM pedals");
+    database.exec("DELETE FROM stereo_links");
+    database.exec("DELETE FROM connection_layouts");
+    database.exec("DELETE FROM preset_revisions");
+    for (const pedal of archive.library.pedals) insertPedal.run(pedal.id, pedal.brand, pedal.name, pedal.image);
+    for (const [connector, pedalIds] of Object.entries(archive.library.assignments)) {
+      const connectorId = Number(connector);
+      if (!Number.isInteger(connectorId)) continue;
+      let position = 0;
+      for (const pedalId of pedalIds) {
+        if (!known.has(pedalId)) continue;
+        insertAssignment.run(connectorId, position, pedalId);
+        position += 1;
+      }
+    }
+    for (const link of archive.library.links) insertLink.run(link.left, link.right);
+    for (const entry of archive.layouts) {
+      insertLayout.run(
+        entry.bank,
+        entry.preset,
+        JSON.stringify(entry.layout.positions),
+        JSON.stringify(entry.layout.benched),
+        entry.layout.revision,
+      );
+    }
+    for (const revision of revisions) {
+      insertRevision.run(revision.bank, revision.preset, revision.savedAt, JSON.stringify(revision.connections), revision.name);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+  return readDeskArchive(database);
+}
+
+export function readSharedDeskArchive() {
+  return readDeskArchive(sharedDatabase());
+}
+
+export function replaceSharedDeskArchive(archive: DeskArchive) {
+  return replaceDeskArchive(sharedDatabase(), archive);
+}

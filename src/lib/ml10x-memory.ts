@@ -6,6 +6,10 @@
 
 export const ML10X_MODEL = 7;
 
+/** Banks and presets the unit stores. A backup reads every slot from one dump. */
+export const ML10X_BANK_COUNT = 4;
+export const ML10X_PRESETS_PER_BANK = 128;
+
 const HEADER = [0xf0, 0x00, 0x21, 0x24, ML10X_MODEL, 0x00];
 
 export const ENTER_SESSION = [0, 0];
@@ -18,6 +22,9 @@ export function selectBank(bank: number) {
 export function selectPreset(preset: number) {
   return [0, 18, preset & 0x7f];
 }
+
+/** Official editor Backup. The pedal streams every preset, then a finished message. */
+export const REQUEST_BACKUP_DUMP = [0, 32];
 
 /** Sent once the pedal accepts the session. Settings and the current preset, not a full backup. */
 export const MEMORY_REQUESTS: readonly (readonly number[])[] = [
@@ -61,9 +68,22 @@ export type PresetMemory = {
   tipTrails: number | null;
   ringTrails: number | null;
   connections: Connection[];
+  /**
+   * Field 19, packed the way the dump sends it: three 7-bit bytes.
+   * Null when this body did not include that field.
+   */
+  bypass?: number | null;
+  /**
+   * Dump fields 48–63. One 3-byte mask per destination, index 0 through 15.
+   * Null on a select reply, which lists sources in fields 0–15 instead.
+   */
+  matrix?: MatrixRow[] | null;
   /** True after the pedal has sent this preset's routing, not only its name. */
   hasBody: boolean;
 };
+
+/** One dump-matrix destination: three 7-bit bytes, bits 0–13 naming source jacks. */
+export type MatrixRow = [number, number, number];
 
 export type ConnectorMemory = {
   id: number;
@@ -165,6 +185,45 @@ export function outputSumFieldId(group: number, sumSlot: 0 | 1 = 0) {
 }
 
 /** Map an advanced destination field back to a board connection (Output sum slots included). */
+/**
+ * The value a 1-byte trail field already is, or the value a 2-byte dump field stores.
+ * A dump field whose first byte is 0 means 127. Any other first byte keeps the second.
+ */
+export function logicalTrail(data: readonly number[]): number | null {
+  if (data.length === 0) return null;
+  if (data.length === 1) return data[0] ?? 0;
+  if ((data[0] ?? 0) === 0) return 127;
+  return data[1] ?? 0;
+}
+
+/** Field 19's three bytes, low byte first. */
+export function bypassFromBytes(data: readonly number[]): number | null {
+  if (data.length < 3) return null;
+  return ((data[2] & 0x7f) << 14) | ((data[1] & 0x7f) << 7) | (data[0] & 0x7f);
+}
+
+export function bypassToBytes(value: number): MatrixRow {
+  return [value & 0x7f, (value >> 7) & 0x7f, (value >> 14) & 0x7f];
+}
+
+/**
+ * Sources named by one dump mask. Bits 0–13 are jack numbers. The destination
+ * field is the jack being fed, and 14/15 are the Output trail sums.
+ */
+export function connectionsFromDumpMatrix(rows: readonly (readonly number[])[]): Connection[] {
+  const connections: Connection[] = [];
+  rows.forEach((row, fieldId) => {
+    if (fieldId > 15) return;
+    const mask = (row[0] ?? 0) | ((row[1] ?? 0) << 7) | ((row[2] ?? 0) << 14);
+    for (let source = 0; source <= 13; source += 1) {
+      if ((mask & (1 << source)) === 0) continue;
+      const connection = connectionFromAdvancedField(fieldId, source);
+      if (connection) connections.push(connection);
+    }
+  });
+  return connections;
+}
+
 export function connectionFromAdvancedField(fieldId: number, source: number): Connection | null {
   if (source === 127 || source < 0 || source > 13) return null;
   if (fieldId === 14) return { from: source, to: 2, engaged: true, sumSlot: 1 };
@@ -519,13 +578,55 @@ function readFields(bytes: number[], start: number): SysexField[] {
   return fields;
 }
 
+/**
+ * Pull every complete SysEx message out of a MIDI buffer. A dump can deliver
+ * two messages in one packet, or a packet that is longer than the length field.
+ * `rest` is an unfinished message to keep until the next packet.
+ */
+export function takeSysexFrames(bytes: number[]): { frames: number[][]; rest: number[] } {
+  const frames: number[][] = [];
+  let index = 0;
+  while (index < bytes.length) {
+    if (bytes[index] !== 0xf0) {
+      index += 1;
+      continue;
+    }
+    if (index + 16 > bytes.length) return { frames, rest: bytes.slice(index) };
+    const length = ((bytes[index + 14] & 0x3f) << 7) | (bytes[index + 15] ?? 0);
+    if (length >= 18) {
+      if (index + length > bytes.length) return { frames, rest: bytes.slice(index) };
+      if (bytes[index + length - 1] === 0xf7) {
+        const frame = bytes.slice(index, index + length);
+        if (checksum(frame) === frame[frame.length - 2]) {
+          frames.push(frame);
+          index += length;
+          continue;
+        }
+      }
+    }
+    let end = -1;
+    for (let scan = index + 1; scan < bytes.length; scan += 1) {
+      if (bytes[scan] === 0xf0) break;
+      if (bytes[scan] === 0xf7) {
+        end = scan;
+        break;
+      }
+    }
+    if (end < 0) return { frames, rest: bytes.slice(index) };
+    const frame = bytes.slice(index, end + 1);
+    if (frame.length >= 18 && checksum(frame) === frame[frame.length - 2]) frames.push(frame);
+    index = end + 1;
+  }
+  return { frames, rest: [] };
+}
+
 export function parseSysex(bytes: number[]): SysexView | null {
   if (bytes.length < 18 || bytes[0] !== 0xf0 || bytes[bytes.length - 1] !== 0xf7) return null;
   if (bytes[1] !== 0x00 || bytes[2] !== 0x21 || bytes[3] !== 0x24) return null;
   if (checksum(bytes) !== bytes[bytes.length - 2]) return null;
   const continued = (bytes[14] & 0x40) !== 0;
-  const length = ((bytes[14] & 0x3f) << 7) | bytes[15];
-  if (length !== 0 && length !== bytes.length) return null;
+  // The length field usually matches the buffer. One dump preset arrived longer
+  // than that field while its checksum still covered the whole message.
   return {
     model: bytes[4],
     functions: bytes.slice(6, 14),
@@ -629,13 +730,55 @@ function rememberConnections(preset: PresetMemory, fields: SysexField[], advance
 function rememberPresetFields(preset: PresetMemory, fields: SysexField[], advanced: boolean) {
   preset.hasBody = true;
   preset.advanced = advanced;
+  preset.bypass = null;
+  const matrix: MatrixRow[] | null = fields.some((field) => field.id >= 48 && field.id <= 63)
+    ? Array.from({ length: 16 }, () => [0, 0, 0])
+    : null;
   for (const field of fields) {
-    if (field.id === 16 && field.data[0] !== undefined) preset.tipTrails = field.data[0];
-    if (field.id === 17 && field.data[0] !== undefined) preset.ringTrails = field.data[0];
+    if (field.id === 16 && field.data.length > 0) preset.tipTrails = logicalTrail(field.data);
+    if (field.id === 17 && field.data.length > 0) preset.ringTrails = logicalTrail(field.data);
+    if (field.id === 19) {
+      const bypass = bypassFromBytes(field.data);
+      if (bypass !== null) preset.bypass = bypass;
+    }
     if (field.id === 20 && field.data[0] !== undefined) preset.advanced = field.data[0] !== 0;
     if (field.id === 32) preset.name = text(field.data);
+    if (matrix && field.id >= 48 && field.id <= 63) {
+      matrix[field.id - 48] = [field.data[0] ?? 0, field.data[1] ?? 0, field.data[2] ?? 0];
+    }
   }
-  rememberConnections(preset, fields, preset.advanced === true);
+  preset.matrix = matrix;
+  const listedSources = fields.some((field) => field.id >= 0 && field.id <= 15 && field.data.length > 0);
+  if (matrix && !listedSources) preset.connections = connectionsFromDumpMatrix(matrix);
+  else rememberConnections(preset, fields, preset.advanced === true);
+}
+
+/**
+ * One preset in the editor's backup upload. The pedal asks for the next message
+ * with kind 8 sub 2. Fields 48–63 are the dump masks, not the source lists a
+ * normal Save sends.
+ */
+export function buildPresetUpload(preset: {
+  bank: number;
+  preset: number;
+  name: string;
+  advanced: boolean;
+  tipTrails: number | null;
+  ringTrails: number | null;
+  bypass?: number | null;
+  matrix: readonly (readonly number[])[];
+}) {
+  const payload: number[] = [];
+  addField(payload, 16, [(preset.tipTrails ?? 127) & 0x7f]);
+  addField(payload, 17, [(preset.ringTrails ?? 127) & 0x7f]);
+  addField(payload, 19, bypassToBytes(preset.bypass ?? 0));
+  addField(payload, 20, [preset.advanced ? 127 : 0]);
+  addField(payload, 32, presetTextBytes(preset.name));
+  preset.matrix.forEach((row, index) => {
+    if (index > 15) return;
+    addField(payload, 48 + index, [(row[0] ?? 0) & 0x7f, (row[1] ?? 0) & 0x7f, (row[2] ?? 0) & 0x7f]);
+  });
+  return buildMessage([8, 2, 0, 0, preset.bank & 0x7f, preset.preset & 0x7f], payload);
 }
 
 function rememberController(memory: DeviceMemory, fields: SysexField[]) {

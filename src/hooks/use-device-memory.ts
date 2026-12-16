@@ -7,7 +7,7 @@ import {
   type Connection,
   type DeviceMemory,
 } from "@/lib/ml10x-memory";
-import { Ml10xSession } from "@/lib/ml10x-session";
+import { Ml10xSession, type CapturedPedal, type PedalTransferProgress } from "@/lib/ml10x-session";
 
 export type MemoryPhase = "idle" | "reading" | "done" | "error";
 
@@ -45,6 +45,8 @@ export function useDeviceMemory() {
   const generation = useRef(0);
   const queuedName = useRef<string | null | undefined>(undefined);
   const sessionRef = useRef<Ml10xSession | null>(null);
+  /** A pedal backup or restore skips per-message redraws so a reply is not missed. */
+  const holdMemory = useRef(false);
   const portRef = useRef<LivePort | null>(null);
   const portNameRef = useRef<string | null>(null);
 
@@ -137,7 +139,7 @@ export function useDeviceMemory() {
       const session = new Ml10xSession({
         transport: { send: (bytes) => midiOutput.send(bytes) },
         onMemory: (snapshot, view) => {
-          if (abandoned()) return;
+          if (abandoned() || holdMemory.current) return;
           setMemory(snapshot);
           if (!view) return;
           const [kind, sub, , bankNumber = 0] = view.functions;
@@ -153,7 +155,7 @@ export function useDeviceMemory() {
 
       const handler = (event: MIDIMessageEvent) => {
         const data = event.data;
-        if (!data || data[0] !== 0xf0) return;
+        if (!data || data.length === 0) return;
         session.receive([...data]);
       };
       input.addEventListener("midimessage", handler);
@@ -430,6 +432,41 @@ export function useDeviceMemory() {
     }
   }, []);
 
+  const capturePedal = useCallback(async (onProgress?: (progress: PedalTransferProgress) => void) => {
+    const session = sessionRef.current;
+    if (!session || busy.current || session.memory.packets === 0) return { ok: false as const, reason: "unavailable" as const };
+    busy.current = true;
+    holdMemory.current = true;
+    try {
+      return await session.capturePedal(onProgress);
+    } finally {
+      holdMemory.current = false;
+      busy.current = false;
+      setMemory(session.memory);
+    }
+  }, []);
+
+  const restorePedal = useCallback(async (
+    pedal: CapturedPedal,
+    onProgress?: (progress: PedalTransferProgress) => void,
+  ) => {
+    const session = sessionRef.current;
+    if (!session || busy.current || session.memory.packets === 0) return { ok: false as const, reason: "unavailable" as const };
+    busy.current = true;
+    holdMemory.current = true;
+    try {
+      return await session.restorePedal(pedal, onProgress);
+    } finally {
+      holdMemory.current = false;
+      busy.current = false;
+      setMemory(session.memory);
+    }
+  }, []);
+
+  const cancelPedalTransfer = useCallback(() => {
+    sessionRef.current?.requestCancel();
+  }, []);
+
   return {
     phase,
     detail,
@@ -440,6 +477,9 @@ export function useDeviceMemory() {
     loadBank,
     saveConnectorNames,
     savePreset,
+    capturePedal,
+    restorePedal,
+    cancelPedalTransfer,
     closeSession,
     releaseDevice,
     presetFocus,

@@ -11,6 +11,7 @@ import {
   withConnectorSpillover,
   buildPreset,
   buildRequest,
+  takeSysexFrames,
   channelLabel,
   checksum,
   connectorName,
@@ -473,6 +474,46 @@ describe("ML10X memory session", () => {
     );
     const loaded = memory.presets.find((item) => item.bank === 0 && item.preset === 2);
     assert.deepEqual(loaded?.connections, [{ from: 5, to: 2, engaged: true, sumSlot: 1 }]);
+  });
+
+  it("splits two messages that arrived in one buffer and ignores trailing junk", () => {
+    const first = buildRequest(ENTER_SESSION);
+    const second = buildRequest([0, 1]);
+    const together = takeSysexFrames([...first, ...second, 1, 2, 3]);
+    assert.equal(together.frames.length, 2);
+    assert.deepEqual(together.frames[0], first);
+    assert.deepEqual(together.frames[1], second);
+    assert.deepEqual(together.rest, []);
+    const longer = takeSysexFrames([...first, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(longer.frames.length, 1);
+    assert.deepEqual(longer.frames[0], first);
+  });
+
+  it("reads dump masks, two-byte trails, and the bypass field", () => {
+    const body = finish([
+      0xf0, 0x00, 0x21, 0x24, 0x07, 0x00,
+      0x07, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00,
+      0x7f, 16, 2, 0, 9,
+      0x7f, 17, 2, 1, 3,
+      0x7f, 19, 3, 127, 127, 0,
+      0x7f, 20, 1, 1,
+      0x7f, 32, 5, 67, 108, 101, 97, 110,
+      0x7f, 49, 3, 16, 0, 0,
+      0x7f, 63, 3, 4, 0, 0,
+      0x00, 0xf7,
+    ]);
+    const preset = remember(emptyMemory(), parseSysex(body)!).presets[0];
+    assert.equal(preset?.name, "Clean");
+    assert.equal(preset?.advanced, true);
+    assert.equal(preset?.tipTrails, 127);
+    assert.equal(preset?.ringTrails, 3);
+    assert.equal(preset?.bypass, 16383);
+    assert.equal(preset?.matrix?.[1]?.[0], 16);
+    assert.deepEqual(preset?.connections, [
+      { from: 4, to: 1, engaged: true },
+      { from: 2, to: 3, engaged: true, sumSlot: 1 },
+    ]);
   });
 
   it("rejects a bad checksum", () => {

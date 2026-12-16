@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, session, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -195,6 +195,7 @@ async function openDesk() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, "preload.cjs"),
     },
   });
   win.removeMenu();
@@ -202,6 +203,34 @@ async function openDesk() {
   attachNavigation(win, port);
   await win.loadURL(`http://127.0.0.1:${port}`);
 }
+
+const approvedBackupPaths = new Set();
+
+ipcMain.handle("choose-backup-path", async (event, filename) => {
+  const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+  const name = typeof filename === "string" && filename.endsWith(".json") ? filename : "ml10x-desk-backup.json";
+  const chosen = await dialog.showSaveDialog(parent, {
+    title: "Save backup",
+    defaultPath: path.join(app.getPath("downloads"), name),
+    filters: [{ name: "JSON", extensions: ["json"] }],
+  });
+  if (chosen.canceled || !chosen.filePath) return null;
+  approvedBackupPaths.add(chosen.filePath);
+  return chosen.filePath;
+});
+
+ipcMain.handle("copy-text", async (_event, text) => {
+  if (typeof text !== "string") return false;
+  await clipboard.writeText(text);
+  return (await clipboard.readText()) === text;
+});
+
+ipcMain.handle("write-backup", async (_event, filePath, contents) => {
+  if (typeof filePath !== "string" || !approvedBackupPaths.has(filePath)) return false;
+  approvedBackupPaths.delete(filePath);
+  fs.writeFileSync(filePath, typeof contents === "string" ? contents : "");
+  return true;
+});
 
 if (gotLock) {
   app.on("second-instance", () => {

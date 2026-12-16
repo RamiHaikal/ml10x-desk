@@ -65,6 +65,11 @@ function namesFor(bank: number, names: Record<number, string>) {
   );
 }
 
+function dumpPreset(preset: number, bank: number, name: string, done = false) {
+  const sub = done ? 2 : preset === 0 && bank === 0 ? 0 : 1;
+  return frame([7, sub, preset, bank, 0], [[32, text(name)]]);
+}
+
 function presetBody(
   preset: number,
   bank: number,
@@ -319,6 +324,298 @@ describe("ML10X session", () => {
     const result = await session.loadPreset(0, 0);
     assert.deepEqual(result, { ok: false, reason: "busy" });
     await reading;
+  });
+
+  it("reads every requested slot and writes that capture back", async () => {
+    let introduced = false;
+    let bank = 0;
+    const responder: Responder = (bytes, session) => {
+      const kind = bytes[6];
+      const sub = bytes[7];
+      if (kind === 0 && sub === 0) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        if (!introduced) {
+          introduced = true;
+          session.receive(SETTINGS);
+          session.receive(namesFor(0, { 3: "Clean" }));
+          session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        } else {
+          session.receive(SETTINGS);
+        }
+        return;
+      }
+      if (kind === 0 && sub === 32) {
+        session.receive(dumpPreset(0, bank, "Slot"));
+        session.receive(dumpPreset(1, bank, "Slot", true));
+        return;
+      }
+      if (kind === 0 && sub === 18) {
+        session.receive(presetBody(bytes[8] ?? 0, bank, [], "Slot"));
+      }
+    };
+    const { session } = setup(responder);
+    await session.readAll();
+    const captured = await session.capturePedal(undefined, { banks: 1, presets: 2 });
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    assert.equal(captured.pedal.presets.length, 2);
+    assert.equal(captured.pedal.midiChannel, 4);
+    assert.equal(captured.pedal.presets[0]?.name, "Slot");
+    assert.equal(captured.pedal.connectors[0]?.name, "Delay");
+    const restored = await session.restorePedal({ ...captured.pedal, presets: [captured.pedal.presets[0]!] });
+    assert.equal(restored.ok, true);
+  });
+
+  it("returns to the open preset after the dump", async () => {
+    let introduced = false;
+    const responder: Responder = (bytes, session) => {
+      const kind = bytes[6];
+      const sub = bytes[7];
+      if (kind === 0 && sub === 0) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        if (!introduced) {
+          introduced = true;
+          session.receive(SETTINGS);
+          session.receive(namesFor(0, { 3: "Clean" }));
+          session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        }
+        return;
+      }
+      if (kind === 0 && sub === 32) {
+        session.receive(dumpPreset(0, 0, "One"));
+        session.receive(dumpPreset(1, 0, "Two", true));
+        return;
+      }
+      if (kind === 0 && sub === 18) {
+        session.receive(presetBody(bytes[8] ?? 0, 0, OPEN_CONNECTIONS, "Clean"));
+      }
+    };
+    const { session, sent } = setup(responder);
+    await session.readAll();
+    const captured = await session.capturePedal(undefined, { banks: 1, presets: 2 });
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    assert.equal(captured.pedal.presets[0]?.name, "One");
+    assert.equal(captured.pedal.presets[1]?.name, "Two");
+    const requests = sent.filter((bytes) => bytes[6] === 0);
+    assert.equal(requests.filter((bytes) => bytes[7] === 32).length, 1);
+    assert.deepEqual(
+      requests.filter((bytes) => bytes[7] === 18).map((bytes) => bytes[8]),
+      [3],
+    );
+  });
+
+  it("reads a slot the dump skipped", async () => {
+    let introduced = false;
+    const responder: Responder = (bytes, session) => {
+      const kind = bytes[6];
+      const sub = bytes[7];
+      if (kind === 0 && sub === 0) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        if (!introduced) {
+          introduced = true;
+          session.receive(SETTINGS);
+          session.receive(namesFor(0, { 3: "Clean" }));
+          session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        }
+        return;
+      }
+      if (kind === 0 && sub === 32) session.receive(dumpPreset(0, 0, "Slot", true));
+      if (kind === 0 && sub === 18 && bytes[8] === 1) {
+        session.receive(presetBody(1, 0, OPEN_CONNECTIONS, "Filled"));
+      }
+      if (kind === 0 && sub === 18 && bytes[8] === 3) {
+        session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+      }
+    };
+    const { session } = setup(responder);
+    await session.readAll();
+    const captured = await session.capturePedal(undefined, { banks: 1, presets: 2 });
+    assert.equal(captured.ok, true);
+    if (!captured.ok) return;
+    assert.equal(captured.pedal.presets[1]?.name, "Filled");
+  });
+
+  it("stops a capture when a skipped slot still does not answer", async () => {
+    let introduced = false;
+    const responder: Responder = (bytes, session) => {
+      const kind = bytes[6];
+      const sub = bytes[7];
+      if (kind === 0 && sub === 0) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        if (!introduced) {
+          introduced = true;
+          session.receive(SETTINGS);
+          session.receive(namesFor(0, { 3: "Clean" }));
+          session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        }
+        return;
+      }
+      if (kind === 0 && sub === 32) session.receive(dumpPreset(0, 0, "Slot", true));
+    };
+    const { session } = setup(responder);
+    await session.readAll();
+    const captured = await session.capturePedal(undefined, { banks: 1, presets: 2 });
+    assert.equal(captured.ok, false);
+    if (captured.ok) return;
+    assert.equal(captured.reason, "no-body");
+    assert.equal(captured.preset, 1);
+  });
+
+  it("uploads dump masks when the pedal asks for the next preset", async () => {
+    const matrix = Array.from({ length: 16 }, () => [0, 0, 0] as [number, number, number]);
+    matrix[1] = [16, 0, 0];
+    const responder: Responder = (bytes, session) => {
+      const kind = bytes[6];
+      const sub = bytes[7];
+      if (kind === 0 && typeof sub === "number" && [24, 19, 21, 16, 17].includes(sub)) {
+        session.receive(frame([6, 1], [[32, [4]]]));
+        return;
+      }
+      if (kind === 8 && sub === 0) session.receive(frame([8, 2]));
+      if (kind === 8 && sub === 2) session.receive(frame([8, 2]));
+      if (kind === 6 && sub === 1) session.receive(frame([8, 2]));
+      if (kind === 8 && sub === 1) session.receive(frame([8, 1]));
+    };
+    const { session, sent } = setup(responder);
+    const restored = await session.restorePedal({
+      firmware: null,
+      uuid: null,
+      midiChannel: 4,
+      deviceId: null,
+      inputSplit: null,
+      loopBypassPersistent: null,
+      includeInTrails: null,
+      connectors: [],
+      presets: [
+        {
+          bank: 0,
+          preset: 0,
+          name: "Clean",
+          advanced: true,
+          tipTrails: 127,
+          ringTrails: 127,
+          connections: [{ from: 4, to: 1, engaged: true }],
+          bypass: 0,
+          matrix,
+        },
+      ],
+    });
+    assert.equal(restored.ok, true);
+    if (restored.ok) {
+      assert.match(restored.log ?? "", /OUT 8\/0/);
+      assert.match(restored.log ?? "", /IN 8\/1/);
+    }
+    const uploads = sent.filter((bytes) => bytes[6] === 8);
+    assert.deepEqual(
+      uploads.map((bytes) => bytes[7]),
+      [0, 2, 1],
+    );
+    assert.equal(uploads[1]?.[10], 0);
+    assert.equal(uploads[1]?.[11], 0);
+    assert.deepEqual(
+      sent
+        .filter((bytes) => bytes[6] === 8 || (bytes[6] === 6 && bytes[7] === 1))
+        .map((bytes) => [bytes[6], bytes[7]]),
+      [
+        [8, 0],
+        [8, 2],
+        [6, 1],
+        [8, 1],
+      ],
+    );
+  });
+
+  it("does not spend a queued ask on the next preset", async () => {
+    const matrix = Array.from({ length: 16 }, () => [0, 0, 0] as [number, number, number]);
+    const preset = {
+      bank: 0,
+      preset: 0,
+      name: "Clean",
+      advanced: false,
+      tipTrails: 127,
+      ringTrails: 127,
+      connections: [],
+      bypass: 65535,
+      matrix,
+    };
+    const responder: Responder = (bytes, session) => {
+      if (bytes[6] === 8 && bytes[7] === 0) {
+        session.receive(frame([8, 2]));
+        session.receive(frame([8, 2]));
+      }
+    };
+    const { session, sent } = setup(responder);
+    const restored = await session.restorePedal({
+      firmware: null,
+      uuid: null,
+      midiChannel: null,
+      deviceId: null,
+      inputSplit: null,
+      loopBypassPersistent: null,
+      includeInTrails: null,
+      connectors: [],
+      presets: [preset, { ...preset, preset: 1 }],
+    });
+    assert.equal(restored.ok, false);
+    if (restored.ok) return;
+    assert.equal(restored.preset, 1);
+    assert.equal(sent.filter((bytes) => bytes[6] === 8 && bytes[7] === 2).length, 1);
+  });
+
+  it("stops a capture when asked", async () => {
+    let introduced = false;
+    const responder: Responder = (bytes, session) => {
+      if (bytes[6] === 0 && bytes[7] === 0) {
+        session.receive(CONNECT);
+        return;
+      }
+      if (!introduced && bytes[6] === 0) {
+        introduced = true;
+        session.receive(SETTINGS);
+        session.receive(namesFor(0, { 3: "Clean" }));
+        session.receive(presetBody(3, 0, OPEN_CONNECTIONS, "Clean"));
+        return;
+      }
+      if (bytes[6] === 0 && bytes[7] === 22) session.receive(namesFor(bytes[8] ?? 0, {}));
+    };
+    const { session } = setup(responder);
+    await session.readAll();
+    const running = session.capturePedal(undefined, { banks: 1, presets: 2 });
+    session.requestCancel();
+    const result = await running;
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.reason, "cancelled");
+  });
+
+  it("writes a simple preset when the backup says the slot is simple", async () => {
+    const responder = connectedResponder({
+      onSelect: (session) => {
+        session.receive(presetBody(3, 0, [], "Clean", false));
+      },
+    });
+    const { session, sent } = setup(responder);
+    await session.readAll();
+    const current = session.memory.presets.find((item) => item.bank === 0 && item.preset === 3);
+    assert.ok(current);
+    if (current) current.advanced = true;
+    const result = await session.savePreset(0, 3, [], "Clean", { advanced: false, tipTrails: null, ringTrails: null });
+    assert.equal(result, "saved");
+    const write = sent.filter((bytes) => bytes[6] === 6 && bytes[8] === 127);
+    assert.equal(write.at(-1)?.[7], 0);
   });
 
   it("leaves the session and sends nothing afterwards", async () => {

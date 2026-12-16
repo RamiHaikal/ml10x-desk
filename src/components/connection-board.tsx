@@ -38,7 +38,13 @@ import {
   portKey,
   type Point,
 } from "@/lib/board-geometry";
-import { ensureBoardLayouts, readBoardLayout, saveBoardLayout } from "@/lib/board-layout-store";
+import {
+  boardLayoutEpoch,
+  ensureBoardLayouts,
+  readBoardLayout,
+  saveBoardLayout,
+  subscribeBoardLayouts,
+} from "@/lib/board-layout-store";
 import { groupsInside, selectionRect, type SelectionRect } from "@/lib/board-selection";
 import {
   BOARD_GROUPS,
@@ -250,6 +256,7 @@ export function ConnectionBoard({
   revisionApply?: { token: number; connections: Connection[] } | null;
 }) {
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
+  const layoutEpoch = useSyncExternalStore(subscribeBoardLayouts, boardLayoutEpoch, () => 0);
   const hiddenNames = useSyncExternalStore(
     subscribeConnectionNames,
     getHiddenConnectionNames,
@@ -400,6 +407,22 @@ export function ConnectionBoard({
       cancel = true;
     };
   }, [bank, preset]);
+
+  const seenLayoutEpoch = useRef(layoutEpoch);
+  useEffect(() => {
+    if (layoutEpoch === seenLayoutEpoch.current) return;
+    seenLayoutEpoch.current = layoutEpoch;
+    if (drag.current) return;
+    const next = placedState(bank, preset, connectionsRef.current, nodesRef.current);
+    const snapshot = {
+      connections: connectionsRef.current,
+      positions: next.positions,
+      benched: next.benched,
+    };
+    setHistory(createBoardHistory(snapshot));
+    setPositions(next.positions);
+    setBenched(next.benched);
+  }, [layoutEpoch, bank, preset]);
 
   useEffect(() => {
     if (skipConnectionRecord.current) {

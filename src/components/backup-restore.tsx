@@ -1,0 +1,339 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { usePedal } from "@/components/pedal-connection";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { getHiddenConnectionNames } from "@/lib/connection-names";
+import { applyRestoredDesk } from "@/lib/restore-desk";
+import {
+  backupFileFromUnknown,
+  backupFileJson,
+  buildBackupFile,
+  pedalBackupFromCapture,
+  storedDeskFromUnknown,
+  type DeskBackupFile,
+  type DeskBackupSection,
+} from "@/lib/desk-backup";
+import { getSynthThemeSnapshot } from "@/lib/synth-theme";
+import type { PedalTransferProgress, PedalTransferResult } from "@/lib/ml10x-session";
+
+function slotLabel(bank: number, preset: number) {
+  return `Bank ${bank + 1}, preset ${preset}`;
+}
+
+function progressLabel(progress: PedalTransferProgress) {
+  return `${slotLabel(progress.bank, progress.preset)} · ${progress.index} of ${progress.total}`;
+}
+
+function failureLabel(result: Extract<PedalTransferResult, { ok: false }>, action: "read" | "write") {
+  const where = result.bank !== undefined && result.preset !== undefined ? ` ${slotLabel(result.bank, result.preset)}.` : "";
+  if (result.reason === "cancelled") return `Stopped.${where} Presets already written stay on the pedal.`;
+  if (result.reason === "different") return "The pedal kept different controller settings. No presets were written.";
+  if (result.reason === "unfinished") {
+    return "The pedal did not finish receiving. Presets already written stay on the pedal.";
+  }
+  if (result.reason === "no-reply" && result.bank !== undefined) {
+    return `The pedal did not ask for the next preset.${where} Presets already written stay on the pedal.`;
+  }
+  if (result.reason === "no-reply") return "The pedal did not confirm its controller settings. No presets were written.";
+  if (result.reason === "unavailable") return "Connect the pedal before backing up or restoring it.";
+  if (result.reason === "busy") return "The pedal is busy. Wait for the current read to finish.";
+  if (result.reason === "name-rejected") return `The pedal kept a different name.${where}`;
+  if (action === "read") return `The pedal did not send ${result.reason === "no-names" ? "that bank" : "that preset"}.${where}`;
+  return `The pedal still has the previous preset.${where}`;
+}
+
+async function readDeskSection(): Promise<DeskBackupSection> {
+  const response = await fetch("/api/backup");
+  if (!response.ok) throw new Error("Could not read the saved desk.");
+  const stored = storedDeskFromUnknown(await response.json());
+  if (!stored) throw new Error("Could not read the saved desk.");
+  return {
+    ...stored,
+    preferences: {
+      synthTheme: getSynthThemeSnapshot(),
+      hiddenConnectorNames: [...getHiddenConnectionNames()],
+    },
+  };
+}
+
+declare global {
+  interface Window {
+    ml10xDesk?: {
+      chooseBackupPath: (filename: string) => Promise<string | null>;
+      writeBackup: (filePath: string, contents: string) => Promise<boolean>;
+      copyText: (text: string) => Promise<boolean>;
+    };
+  }
+}
+
+function backupFilename(createdAt: string) {
+  const stamp = createdAt.slice(0, 19).replace(/[:T]/g, "-");
+  return `ml10x-desk-backup-${stamp}.json`;
+}
+
+/** Ask where to save before the dump. Windows will not show a dialog after that wait. */
+async function chooseBackupDestination(createdAt: string) {
+  if (!window.ml10xDesk) return { kind: "download" as const };
+  const filePath = await window.ml10xDesk.chooseBackupPath(backupFilename(createdAt));
+  if (!filePath) return null;
+  return { kind: "electron" as const, filePath };
+}
+
+async function writeBackupFile(file: DeskBackupFile, destination: { kind: "download" } | { kind: "electron"; filePath: string }) {
+  const contents = JSON.stringify(backupFileJson(file), null, 2);
+  if (destination.kind === "electron") return window.ml10xDesk?.writeBackup(destination.filePath, contents) ?? false;
+  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = backupFilename(file.createdAt);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return true;
+}
+
+export function BackupRestore() {
+  const pedal = usePedal();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pedalReady = pedal.phase === "done" && pedal.presetFocus?.phase === "done";
+  const [includePedal, setIncludePedal] = useState(true);
+  const [busy, setBusy] = useState<"save" | "restore" | null>(null);
+  const [status, setStatus] = useState("");
+  const [midiLog, setMidiLog] = useState("");
+  const [copyLabel, setCopyLabel] = useState("Copy");
+  const [picked, setPicked] = useState<DeskBackupFile | null>(null);
+  const [restorePedalSection, setRestorePedalSection] = useState(false);
+  const [restoreDeskSection, setRestoreDeskSection] = useState(false);
+
+  async function saveBackup() {
+    const createdAt = new Date().toISOString();
+    const destination = await chooseBackupDestination(createdAt);
+    if (!destination) {
+      setStatus("The backup was not saved.");
+      return;
+    }
+    setBusy("save");
+    setStatus(includePedal && pedalReady ? "Reading the pedal…" : "Saving the desk…");
+    try {
+      let pedalSection = null;
+      if (includePedal && pedalReady) {
+        const captured = await pedal.capturePedal((progress) => setStatus(`Reading ${progressLabel(progress)}`));
+        if (!captured.ok) {
+          setStatus(failureLabel(captured, "read"));
+          return;
+        }
+        pedalSection = pedalBackupFromCapture(captured.pedal);
+      }
+      const desk = await readDeskSection();
+      const saved = await writeBackupFile(
+        buildBackupFile({ createdAt, pedal: pedalSection, desk }),
+        destination,
+      );
+      if (!saved) {
+        setStatus("The backup was not saved.");
+        return;
+      }
+      setStatus(pedalSection ? "Backup saved. It includes the pedal and this desk." : "Backup saved. It includes this desk.");
+    } catch {
+      setStatus("Could not save the backup.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function chooseFile(file: File | undefined) {
+    if (!file) return;
+    try {
+      const parsed = backupFileFromUnknown(JSON.parse(await file.text()));
+      if (!parsed) {
+        setPicked(null);
+        setStatus("This file is not an ML10X Desk backup.");
+        return;
+      }
+      setPicked(parsed);
+      setRestorePedalSection(parsed.pedal !== null);
+      setRestoreDeskSection(parsed.desk !== null);
+      setStatus("");
+    } catch {
+      setPicked(null);
+      setStatus("This file is not an ML10X Desk backup.");
+    }
+  }
+
+  async function restore() {
+    if (!picked) return;
+    const writePedal = restorePedalSection && picked.pedal !== null;
+    const writeDesk = restoreDeskSection && picked.desk !== null;
+    if (!writePedal && !writeDesk) return;
+    setBusy("restore");
+    try {
+      if (writePedal && picked.pedal) {
+        setStatus("Starting the pedal upload…");
+        setMidiLog("");
+        const written = await pedal.restorePedal(picked.pedal, (progress) => {
+          setStatus(`Writing ${progressLabel(progress)}`);
+        });
+        if (written.log) setMidiLog(written.log);
+        if (!written.ok) {
+          setStatus(failureLabel(written, "write"));
+          return;
+        }
+        if (pedal.presetFocus) {
+          await pedal.loadPreset(null, pedal.presetFocus.bank, pedal.presetFocus.preset);
+        }
+      }
+      if (writeDesk && picked.desk) {
+        setStatus("Restoring this desk…");
+        const applied = await applyRestoredDesk(picked.desk);
+        if (!applied) {
+          setStatus(writePedal ? "The pedal was updated. This desk could not be restored." : "This desk could not be restored.");
+          return;
+        }
+      }
+      setStatus(writePedal ? "Restored. The pedal stays connected." : "Restored.");
+    } catch {
+      setStatus("Could not restore the backup.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const connectedUuid = pedal.memory.uuid;
+  const differentUnit =
+    picked?.pedal?.uuid && connectedUuid && picked.pedal.uuid !== connectedUuid ? picked.pedal.uuid : null;
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label>Save a backup</Label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={includePedal && pedalReady}
+            disabled={!pedalReady || busy !== null}
+            onChange={(event) => setIncludePedal(event.target.checked)}
+          />
+          Include the pedal (all 4 banks, every preset, and controller settings)
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {pedalReady
+            ? "The pedal shows Data dump backup and counts while it sends every preset. The file also keeps photos, stereo links, board layouts, earlier saves, the skin, and hidden jack names from this desk."
+            : "Connect the pedal to include it. A backup saved now keeps this desk only."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy !== null} onClick={() => void saveBackup()}>
+            Save a backup
+          </Button>
+          {busy === "save" ? (
+            <Button type="button" variant="outline" onClick={() => pedal.cancelPedalTransfer()}>
+              Stop
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label>Restore</Label>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void chooseFile(file);
+          }}
+        />
+        <div>
+          <Button type="button" variant="outline" disabled={busy !== null} onClick={() => fileInput.current?.click()}>
+            Choose a backup file
+          </Button>
+        </div>
+        {picked ? (
+          <div className="flex flex-col gap-2 text-sm">
+            <p className="text-muted-foreground">Saved {picked.createdAt}.</p>
+            {picked.pedal ? (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={restorePedalSection}
+                  disabled={!pedalReady || busy !== null}
+                  onChange={(event) => setRestorePedalSection(event.target.checked)}
+                />
+                {`Pedal · ${picked.pedal.presets.length} presets${picked.pedal.firmware ? ` · firmware ${picked.pedal.firmware}` : ""}`}
+              </label>
+            ) : null}
+            {picked.desk ? (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={restoreDeskSection}
+                  disabled={busy !== null}
+                  onChange={(event) => setRestoreDeskSection(event.target.checked)}
+                />
+                This desk · photos, layouts, earlier saves, skin, hidden names
+              </label>
+            ) : null}
+            {differentUnit ? (
+              <p className="text-xs text-muted-foreground">
+                {`This backup is from a different unit (${differentUnit}). The connected pedal is ${connectedUuid}.`}
+              </p>
+            ) : null}
+            {restorePedalSection && picked.pedal ? (
+              <p className="text-xs text-muted-foreground">
+                Restoring the pedal replaces its controller settings and every preset in the file. Take a backup in the Morningstar editor first if you need their file to put the unit back.
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy !== null || (!restorePedalSection && !restoreDeskSection) || (restorePedalSection && !pedalReady)}
+                onClick={() => void restore()}
+              >
+                Restore
+              </Button>
+              {busy === "restore" ? (
+                <Button type="button" variant="outline" onClick={() => pedal.cancelPedalTransfer()}>
+                  Stop
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      {status ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {status}
+        </p>
+      ) : null}
+      {midiLog ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <Label>MIDI log</Label>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const text = midiLog;
+                void (async () => {
+                  const copied = window.ml10xDesk
+                    ? await window.ml10xDesk.copyText(text)
+                    : await navigator.clipboard.writeText(text).then(() => true, () => false);
+                  setCopyLabel(copied ? "Copied" : "Could not copy");
+                  window.setTimeout(() => setCopyLabel("Copy"), 1500);
+                })();
+              }}
+            >
+              {copyLabel}
+            </Button>
+          </div>
+          <pre className="max-h-48 overflow-auto rounded-md border p-2 text-xs">{midiLog}</pre>
+        </div>
+      ) : null}
+    </div>
+  );
+}

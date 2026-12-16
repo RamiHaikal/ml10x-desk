@@ -11,14 +11,11 @@ Work on Rami’s computer. The ML10X is plugged in there. A cloud machine cannot
 
 ## What this package is
 
-The **ML10X desk**: a Next.js page that
+The **ML10X desk**: a Next.js page that opens an ML10X editor SysEx session (model id `7`) to read device memory and to write connector names, presets, and controller settings. There is no live loop-control tab.
 
-1. Sends loop engage, bypass, and toggle over Web MIDI (live control on the Loops tab).
-2. Opens an ML10X editor SysEx session (model id `7`) to read device memory and to write connector names, presets, and controller settings.
+It does **not** implement a full official-editor clone. Backup is this desk’s own `ml10x-desk-backup` JSON (pedal memory and the local SQLite desk). Morningstar’s JSON (`presetData`, `controllerData`, hash) is not imported. A full preset restore sends `[8, 0]`, one preset only after a new ask that follows that message, controller settings on the next ask, then `[8, 1]`. A reply already waiting is not used for the next preset. The desk section is applied in the open page, so the MIDI session stays up. App settings keeps the MIDI log of that upload. Copy in the desktop window writes it through the app clipboard.
 
-It does **not** implement a full official-editor clone or a documented backup file format.
-
-App settings has a Style field for four synth skins (Wavetable, Neon, Faceplate, Phosphor). Each skin changes type, size, and layout as well as color. The choice is `ml10x-desk.synth-theme` in localStorage. The rules live in `globals.css` under `data-synth`. The tab stays available before Connect.
+App settings has a Style field for four synth skins (Wavetable, Neon, Faceplate, Phosphor). Each skin changes type, size, and layout as well as color. The choice is `ml10x-desk.synth-theme` in localStorage. The rules live in `globals.css` under `data-synth`. The tab stays available before Connect, and it is also where a backup is saved or restored.
 
 Full layout and module map: [architecture.md](architecture.md). Protocol survey: [morningstar-protocol.md](morningstar-protocol.md).
 
@@ -34,11 +31,13 @@ Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
 1. Plug in the ML10X over USB.
 2. On Connect, MIDI ports are listed on load. Pick the ML10X in the dropdown, click Connect (allow SysEx when the browser asks).
 3. The MIDI channel is taken from the pedal on that read; edit it (and Device ID, Input split, Loop bypass panel) under Controller settings.
-4. Connect covers the desk until Edit presets is showing the preset the pedal is already using. Loops and Controller settings unlock then.
+4. Connect covers the desk until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then.
 
-Loop CC messages only affect the current **simple** preset. Until an output is connected, live messages are not sent (logged as not transmitted).
+## Finishing a change
 
-`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing. The desktop build clears Next’s saved page cache first, so an older prerender cannot keep the previous stylesheet.
+Write the acceptance checks first. Run `npm test` (`npm run lint` for UI or routing). With `npm run dev` already up, `npm run dev:midi` opens a window that grants System Exclusive and loads `http://127.0.0.1:4179`. Remote debugging is `http://127.0.0.1:9229`. Select the ML10X, click Connect, and wait until Edit presets shows the preset the pedal is already using. Run the checks there, read the dev log and the page console, and fix failures before stopping. Save, restore, and Controller settings writes run only when that write is under test. Cursor’s browser refuses Web MIDI, so it is not the Connect check. See `.cursor/rules/verify-before-done.mdc`.
+
+`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing. The desktop build clears Next’s saved page cache first, and the installer removes the saved page left in the previous install, so the window cannot keep serving an older screen.
 
 ## What to do next
 
@@ -49,10 +48,11 @@ Confirmed on the unit: a deleted connection stays gone after Save and a reload.
 ## Later, only if he asks
 
 - MC6 Pro: names and PC/CC can start from Morningstar’s published SysEx API, opcode `0x70`, model id `0x06`. A full editor needs a USB capture of the official editor on his unit.
-- ML10X backup file format and any uncovered advanced-editor opcodes still benefit from captures of the official editor saving one simple and one advanced preset.
+- Morningstar’s ML10X backup JSON is not imported. Uncovered advanced-editor opcodes still benefit from a capture of the official editor saving one simple preset and one advanced preset.
 
 ## Do not
 
 - Decompile or copy the Morningstar web editor into this project.
 - Treat the public MC8 Pro community SDK as support for the ML10X or the MC6 Pro.
 - Skip updating docs after a behavior change (see `.cursor/rules/keep-docs-current.mdc`).
+- Use Cursor’s built-in browser for Connect. It refuses Web MIDI. Use `npm run dev:midi`.

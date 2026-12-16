@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { cn } from "cn";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,41 +20,11 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ControllerSettings, PedalConnection, PresetLibrary } from "@/components/device-memory";
+import { BackupRestore } from "@/components/backup-restore";
 import { SynthThemeBar } from "@/components/synth-theme-bar";
 import type { MemoryPhase } from "@/hooks/use-device-memory";
-import { midiTimestamp, useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
+import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
 import { ensureBoardLayouts } from "@/lib/board-layout-store";
-import {
-  getChannelServerSnapshot,
-  getChannelSnapshot,
-  subscribeChannel,
-} from "@/lib/channel-preference";
-import {
-  LOOPS,
-  PAIRS,
-  encode,
-  formatBytes,
-  loopEngage,
-  loopToggle,
-  allLoops,
-  type LoopDef,
-  type MidiMessage,
-} from "@/lib/ml10x-map";
-
-type LogLine = {
-  bytes: string;
-  summary: string;
-};
-
-type LogEntry = {
-  id: number;
-  time: string;
-  sent: boolean;
-  lines: LogLine[];
-  note?: string;
-};
-
-type LoopMark = "engage" | "bypass" | "toggle";
 
 type PedalSession = {
   phase: MemoryPhase;
@@ -86,17 +55,7 @@ function phaseBadgeVariant(phase: MidiPhase) {
 
 export function Desk() {
   const midi = useWebMidi();
-  const channel = useSyncExternalStore(
-    subscribeChannel,
-    getChannelSnapshot,
-    getChannelServerSnapshot,
-  );
   const [section, setSection] = useState("connect");
-  const [loopMarks, setLoopMarks] = useState<Partial<Record<LoopDef["id"], LoopMark>>>({});
-  const [groupMark, setGroupMark] = useState<"engage" | "bypass" | null>(null);
-  const [log, setLog] = useState<LogEntry[]>([]);
-  const logId = useRef(1);
-  const [sendError, setSendError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [connectFault, setConnectFault] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -113,53 +72,6 @@ export function Desk() {
   useEffect(() => {
     void ensureBoardLayouts();
   }, []);
-
-  function transmit(messages: MidiMessage[]) {
-    const started = midiTimestamp();
-    let sent = true;
-    let note: string | undefined;
-    const lines = messages.map((message, index) => {
-      const bytes = encode(channel, message);
-      try {
-        const ok = midi.send(bytes, started + index * 20);
-        if (!ok) sent = false;
-      } catch (caught) {
-        sent = false;
-        note = caught instanceof Error ? caught.message : "The output rejected the message.";
-      }
-      return { bytes: formatBytes(bytes), summary: message.summary };
-    });
-    if (!sent && !note) {
-      note = "Not transmitted. No MIDI output is open.";
-    }
-    setSendError(sent ? null : note ?? "Not transmitted.");
-    const id = logId.current++;
-    setLog((current) =>
-      [
-        ...current,
-        {
-          id,
-          time: new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          }),
-          sent,
-          lines,
-          note,
-        },
-      ].slice(-12),
-    );
-    return sent;
-  }
-
-  function markLoops(mark: LoopMark, ids: LoopDef["id"][]) {
-    setLoopMarks((current) => {
-      const next = { ...current };
-      for (const id of ids) next[id] = mark;
-      return next;
-    });
-  }
 
   const selectedOutput = midi.outputs.find((port) => port.id === midi.outputId);
   const [hadConnection, setHadConnection] = useState(false);
@@ -243,9 +155,6 @@ export function Desk() {
               <TabsTab value="presets" disabled={!connected || (opening && !session.presetReady)}>
                 Edit presets
               </TabsTab>
-              <TabsTab value="loops" disabled={!connected || opening}>
-                Loops
-              </TabsTab>
               <TabsTab value="settings" disabled={!connected || opening}>
                 Controller settings
               </TabsTab>
@@ -324,134 +233,11 @@ export function Desk() {
         <PresetLibrary />
             </TabsPanel>
 
-            <TabsPanel value="loops">
-        <Card>
-          <CardHeader>
-            <CardTitle>Loops</CardTitle>
-            <CardDescription>
-              Marks show the last command from this page, not a state read from the unit.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant={groupMark === "engage" ? "default" : "outline"}
-                className="h-11"
-                aria-pressed={groupMark === "engage"}
-                onClick={() => {
-                  setGroupMark("engage");
-                  markLoops("engage", LOOPS.map((loop) => loop.id));
-                  transmit([allLoops(true)]);
-                }}
-              >
-                Engage all
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className={cn(
-                  "h-11",
-                  groupMark === "bypass" &&
-                    "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-                )}
-                aria-pressed={groupMark === "bypass"}
-                onClick={() => {
-                  setGroupMark("bypass");
-                  markLoops("bypass", LOOPS.map((loop) => loop.id));
-                  transmit([allLoops(false)]);
-                }}
-              >
-                Bypass all
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              {PAIRS.map((pair) => (
-                <section
-                  key={pair}
-                  className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3 ring-1 ring-foreground/10"
-                  aria-label={`Loop ${pair}`}
-                >
-                  <div className="flex items-baseline justify-between">
-                    <h2 className="font-heading text-3xl leading-none">{pair}</h2>
-                    <span className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground uppercase">
-                      TRS
-                    </span>
-                  </div>
-                  {LOOPS.filter((loop) => loop.pair === pair).map((loop) => (
-                    <LoopStrip
-                      key={loop.id}
-                      loop={loop}
-                      mark={loopMarks[loop.id] ?? null}
-                      onEngage={() => {
-                        setGroupMark(null);
-                        markLoops("engage", [loop.id]);
-                        transmit([loopEngage(loop, true)]);
-                      }}
-                      onBypass={() => {
-                        setGroupMark(null);
-                        markLoops("bypass", [loop.id]);
-                        transmit([loopEngage(loop, false)]);
-                      }}
-                      onToggle={() => {
-                        setGroupMark(null);
-                        markLoops("toggle", [loop.id]);
-                        transmit([loopToggle(loop)]);
-                      }}
-                    />
-                  ))}
-                </section>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Messages</CardTitle>
-            <CardDescription>Held means not transmitted.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {sendError ? (
-              <p className="mb-3 text-sm text-destructive" role="status">
-                {sendError}
-              </p>
-            ) : null}
-            {log.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No messages yet.</p>
-            ) : (
-              <ol className="flex max-h-72 flex-col gap-3 overflow-auto" aria-live="polite">
-                {log.map((entry) => (
-                  <li key={entry.id} className="font-mono text-xs leading-5 sm:text-sm">
-                    <div className="mb-1 flex items-center gap-2 text-muted-foreground">
-                      <span>{entry.time}</span>
-                      <Badge variant={entry.sent ? "default" : "outline"}>
-                        {entry.sent ? "Sent" : "Held"}
-                      </Badge>
-                    </div>
-                    {entry.lines.map((line) => (
-                      <div key={`${entry.id}-${line.bytes}-${line.summary}`}>
-                        <span className="text-foreground">{line.bytes}</span>
-                        <span className="text-muted-foreground"> · {line.summary}</span>
-                      </div>
-                    ))}
-                    {entry.note ? (
-                      <p className="text-muted-foreground">{entry.note}</p>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </CardContent>
-        </Card>
-            </TabsPanel>
-
             <TabsPanel value="settings">
               <ControllerSettings />
             </TabsPanel>
 
-            <TabsPanel value="app">
+            <TabsPanel value="app" className="flex flex-col gap-4">
               <Card>
                 <CardHeader>
                   <CardTitle>Appearance</CardTitle>
@@ -461,6 +247,17 @@ export function Desk() {
                 </CardHeader>
                 <CardContent>
                   <SynthThemeBar />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Backup and restore</CardTitle>
+                  <CardDescription>
+                    A file from this desk. It can hold the pedal, the saved desk, or both.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <BackupRestore />
                 </CardContent>
               </Card>
             </TabsPanel>
@@ -596,71 +393,5 @@ function ConnectionBody({
     <Button type="button" variant="outline" className="h-11 sm:w-fit" onClick={onDisconnect}>
       Disconnect
     </Button>
-  );
-}
-
-function LoopStrip({
-  loop,
-  mark,
-  onEngage,
-  onBypass,
-  onToggle,
-}: {
-  loop: LoopDef;
-  mark: LoopMark | null;
-  onEngage: () => void;
-  onBypass: () => void;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2 rounded-lg bg-card p-2 ring-1 ring-foreground/10">
-      <div className="flex items-center gap-2">
-        <span className="relative inline-flex h-7 w-3.5 shrink-0" aria-hidden>
-          <span className="absolute inset-x-0 top-0 h-2.5 rounded-t-full border border-foreground/50" />
-          <span className="absolute top-2.5 left-1/2 h-4 w-px -translate-x-1/2 bg-foreground/50" />
-        </span>
-        <span className="text-sm font-medium">{loop.contact}</span>
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant={mark === "engage" ? "default" : "outline"}
-          className="h-10"
-          aria-pressed={mark === "engage"}
-          onClick={onEngage}
-        >
-          Engage
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className={cn(
-            "h-10",
-            mark === "bypass" &&
-              "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-          )}
-          aria-pressed={mark === "bypass"}
-          onClick={onBypass}
-        >
-          Bypass
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={mark === "toggle" ? "secondary" : "outline"}
-          className="col-span-2 h-10"
-          aria-pressed={mark === "toggle"}
-          onClick={onToggle}
-        >
-          Toggle
-        </Button>
-      </div>
-      <p className="font-mono text-[10px] tracking-wide text-muted-foreground uppercase">
-        CC {loop.engageCc} · toggle {loop.toggleCc}
-        {mark ? ` · ${mark}` : ""}
-      </p>
-    </div>
   );
 }

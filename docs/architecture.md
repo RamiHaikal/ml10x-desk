@@ -1,20 +1,19 @@
 # ML10X desk — architecture
 
-Independent Next.js app for Rami Haikal’s Morningstar ML10X. It speaks the published PC/CC map for live control and an recovered editor SysEx session (model id `7`) to read and write device memory. It does **not** copy Morningstar’s editor, assets, or wording.
+Independent Next.js app for Rami Haikal’s Morningstar ML10X. It uses a recovered editor SysEx session (model id `7`) to read and write device memory. It does **not** copy Morningstar’s editor, assets, or wording.
 
 Work on Rami’s computer with the pedal plugged in. Cloud / remote agents cannot use Web MIDI against his hardware.
 
 ## Product surface (UI)
 
-Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style field that switches among four synth-software skins (Wavetable, Neon, Faceplate, Phosphor). The choice is stored in `localStorage` and applied before first paint. That tab stays available before Connect. **Connect** covers the desk with a loading overlay, reads the pedal, and opens Edit presets on the preset the unit is already using. Loops and Controller settings stay locked until that preset is on screen. The overlay then lifts.
+Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style field that switches among four synth-software skins (Wavetable, Neon, Faceplate, Phosphor). The choice is stored in `localStorage` and applied before first paint. That tab stays available before Connect. **Connect** covers the desk with a loading overlay, reads the pedal, and opens Edit presets on the preset the unit is already using. Controller settings stays locked until that preset is on screen. The overlay then lifts.
 
 | Tab | Role |
 | --- | --- |
-| **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal and used for live PC/CC; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
+| **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
 | **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The section tabs stay full height above the workspace. The workspace fills the rest of the viewable screen; the list and the board scroll inside it, and a tall board does not collapse the tabs. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
-| **Loops** | Live CC engage / bypass / toggle for loops A–E tip/ring and all-loops (simple presets only) |
-| **Controller settings** | One page, everything waits for Save. **MIDI & device** (MIDI channel, Device ID, Input split, Loop bypass panel) is a summary line that expands. **Jacks** is a table in signal order with a row per jack: pedal photo, Name, Screen (2-character short name), optional Send and Return names, and Spillover; loop pairs carry a Stereo pedal switch. Firmware, UUID, and port sit in a footer. Save writes device options, names, and spillover to the pedal and the pedal library (photos, stereo links) to SQLite, then reads the settings back: a match says saved, a different reply says the pedal kept different settings and leaves the form dirty, no reply says sent but unconfirmed. Discard drops pedal edits and reloads the library. Changing MIDI channel also updates the live PC/CC channel preference. |
-| **App settings** | Style field for the four synth skins. The choice is local to this browser and does not need a pedal connection. |
+| **Controller settings** | One page, everything waits for Save. **MIDI & device** (MIDI channel, Device ID, Input split, Loop bypass panel) is a summary line that expands. **Jacks** is a table in signal order with a row per jack: pedal photo, Name, Screen (2-character short name), optional Send and Return names, and Spillover; loop pairs carry a Stereo pedal switch. Firmware, UUID, and port sit in a footer. Save writes device options, names, and spillover to the pedal and the pedal library (photos, stereo links) to SQLite, then reads the settings back: a match says saved, a different reply says the pedal kept different settings and leaves the form dirty, no reply says sent but unconfirmed. Discard drops pedal edits and reloads the library. Changing MIDI channel also updates the stored MIDI channel preference. |
+| **App settings** | Style field for the four synth skins, plus backup and restore. The skin is local to this browser and does not need a pedal connection. A backup file can include the pedal, this desk, or both. |
 
 `PedalConnection` wraps the desk: when an output is **ready** (Connect on the Connect tab) it opens a SysEx session, reads settings, the current bank’s names, and the active preset’s routing. The desk switches to Edit presets under the overlay and drops the overlay only once that preset’s board is visible. The session stays open until disconnect or page hide. `useWebMidi` probes ports on mount (`listed` / `empty`) so the dropdown is filled before Connect; Disconnect returns to `listed` without dropping MIDI access.
 
@@ -22,7 +21,8 @@ Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style fiel
 
 - **Next.js 16** (App Router), **React 19**, **Tailwind 4**, **Base UI / shadcn-style** components under `src/components/ui/`
 - Dev server: `npm run dev` → `http://127.0.0.1:4179` (also bound `0.0.0.0`). `allowedDevOrigins` includes `127.0.0.1` so hydration works when the host in the URL is not `localhost`.
-- Desktop app: `npm run dist:win` builds Electron plus a private Next.js standalone server and a bundled Node binary, then copies that app to `%LOCALAPPDATA%\Programs\ML10X Desk` and adds a Start menu shortcut (**ML10X Desk**). The unpacked build stays at `dist-desktop/win-unpacked/`. `scripts/after-pack.cjs` copies `node_modules` into the standalone server because electron-builder omits that folder. The window listens on `127.0.0.1` (port 4179, or the next free port) and grants Web MIDI, including SysEx. `npm run desktop` opens that window from `desktop-build/` without copying it into Program files. `output: "standalone"` is enabled only when `DESKTOP_BUILD=1` (`scripts/build-desktop.mjs`). That script deletes `.next/server/route-cache` and `.next/cache` before the build so a saved page from an older compile cannot keep serving the previous stylesheet.
+- Live checks: `npm run dev:midi` (`scripts/dev-midi-window.cjs`) opens a dev-only Electron window onto that server and grants `midi` and `midiSysex`, the same permission the installed app grants. It does not start a second server and it is not packaged. Remote debugging is `http://127.0.0.1:9229`. Cursor’s built-in browser has Web MIDI and refuses the permission, with no Allow button, so Connect for a feature check goes through this window. Select the ML10X, click Connect, and wait until Edit presets shows the preset the pedal is already using. Save, restore, and Controller settings writes run only when that write is the behavior under test.
+- Desktop app: `npm run dist:win` builds Electron plus a private Next.js standalone server and a bundled Node binary, then copies that app to `%LOCALAPPDATA%\Programs\ML10X Desk` and adds a Start menu shortcut (**ML10X Desk**). The unpacked build stays at `dist-desktop/win-unpacked/`. `scripts/after-pack.cjs` copies `node_modules` into the standalone server because electron-builder omits that folder. The window listens on `127.0.0.1` (port 4179, or the next free port) and grants Web MIDI, including SysEx. `npm run desktop` opens that window from `desktop-build/` without copying it into Program files. `output: "standalone"` is enabled only when `DESKTOP_BUILD=1` (`scripts/build-desktop.mjs`). That script deletes `.next/server/route-cache` and `.next/cache` before the build so a saved page from an older compile cannot keep serving the previous screen. The installer also deletes `%LOCALAPPDATA%\Programs\ML10X Desk\resources\standalone\.next\server\route-cache` before copying, because that copy leaves files from the previous install in place and Next serves that saved page ahead of the one just built.
 - Tests: Node’s built-in test runner (`npm test`) on pure modules under `src/lib/*.test.ts`
 - Server-only persistence: Node `node:sqlite`. `npm run dev` uses `data/ml10x-desk.sqlite` in the project. The desktop app sets `ML10X_DATA_DIR` and uses `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. The first launch copies a seed of the project file when that file existed at build time and the app data file is not there yet. Later launches keep the app’s own file. Uninstall does not delete it.
 
@@ -36,9 +36,11 @@ src/
     globals.css           # synth skin tokens (data-synth)
     api/pedals/route.ts   # GET/PUT pedal library (SQLite)
     api/layouts/route.ts  # GET/PUT board arrangements (same SQLite file)
+    api/backup/route.ts   # GET/PUT the local half of a desk backup (same SQLite file)
   components/
-    desk.tsx              # tabs, PC/CC live controls, MIDI log
+    desk.tsx              # section tabs and Connect overlay
     synth-theme-bar.tsx   # Style field on App settings
+    backup-restore.tsx    # Save and restore a desk backup file
     pedal-connection.tsx  # PedalConnection provider and usePedal
     preset-library.tsx    # presets workspace: bank list, preset list, Save, board host
     controller-settings.tsx # MIDI & device summary, jack table (names, screen name, spillover, stereo, photos)
@@ -68,6 +70,7 @@ src/
     pedal-playground.ts   # optional Pedal Playground catalog fetch
     channel-preference.ts # localStorage MIDI channel
     synth-theme.ts        # synth skin ids and localStorage choice
+    desk-backup.ts        # backup file shape (pedal section and local section)
     connection-names.ts   # which connector names show on the board
     generic-photos.ts     # local stock images under public/generics/
   types/
@@ -76,6 +79,7 @@ data/
   ml10x-desk.sqlite       # pedal library and board arrangements (created at runtime)
 docs/                     # this documentation set
 electron/main.cjs         # desktop window, MIDI permission, private server
+scripts/dev-midi-window.cjs # dev-only window: MIDI grant, dev server, remote debugging
 scripts/build-desktop.mjs # standalone Next build, bundled node, database seed
 scripts/after-pack.cjs    # copy standalone node_modules into the packaged app
 scripts/install-desktop.mjs # current-user install and Start menu shortcut
@@ -84,19 +88,9 @@ public/generics/          # stock pedal/jack images
 
 ## Two MIDI paths
 
-### 1. Live PC/CC (`ml10x-map.ts` + `use-web-midi.ts`)
+### 1. Published PC/CC map (`ml10x-map.ts`)
 
-Used by the Loops tab. Channel is 1–16 (stored in `localStorage`, overwritten when SysEx reports the unit’s channel or when Controller settings saves a channel 1–16). It is not editable on the Connect tab; edit it under Controller settings (0 = Ignore MIDI on the pedal). Choosing a preset on Edit presets uses the editor session.
-
-| Action | Message |
-| --- | --- |
-| All loops engage/bypass | CC 4, 127 / 0 |
-| Loop engage/bypass | CC 10–19 |
-| Loop toggle | CC 20–29 |
-
-`ml10x-map.ts` still encodes bank select (CC 0), program change, scroll (CC 5/6), and mute (CC 7/8/9). The desk has no controls for those.
-
-Loop CCs only affect the **current simple** preset, and only loops that are in that chain. Messages without an open output are logged as not sent (“Held” behavior in the UI).
+The desk has no live-control tab. `ml10x-map.ts` still encodes the published map (bank select, program change, all-loops CC 4, scroll, mute, per-loop engage CC 10–19, toggle CC 20–29) and tests cover that encoder. Nothing on the page sends those messages. Channel 1–16 stays in `localStorage`, overwritten when SysEx reports the unit’s channel or when Controller settings saves a channel 1–16. Edit it under Controller settings (0 = Ignore MIDI on the pedal). Choosing a preset on Edit presets uses the editor session.
 
 ### 2. Editor SysEx session (`ml10x-memory.ts` + `ml10x-session.ts` + `use-device-memory.ts`)
 
@@ -168,6 +162,17 @@ Users attach branded pedal photos (Pedal Playground catalog and/or local generic
 
 This data is **desk-local**. It does not write photos or assignments into ML10X flash.
 
+## Backup and restore
+
+App settings saves and restores a JSON file with `format: "ml10x-desk-backup"` and `version: 1`. It is this desk’s file. It does not open in the Morningstar editor, and a Morningstar backup does not open here. A Morningstar export is about 160 KB: `presetData` (4 banks × 128 presets), `controllerData`, and a hash. Each of their presets stores wiring as `matrixArray` (16 destinations, three bytes each), a `bypass` number, and `tipT` / `ringT`.
+
+The file has two sections. Either one can be missing.
+
+- **Pedal.** Controller settings (channel, Device ID, Input split, Loop bypass panel, connector names, short names, send and return names, spillover) and every preset slot the walk read. Firmware and UUID are stored so the restore screen can say which unit the file came from. They are not written back. **Save a backup** reads them only when “Include the pedal” is checked and Connect has already shown the current preset. The desktop window opens its save dialog as soon as Save a backup is clicked, then writes that file after the dump. A browser save goes to the Downloads folder without a prompt. **Save a backup** sends the same request as the official editor’s Backup button (function `[0, 32]`). The pedal shows Data dump backup and streams every preset (function kind `7`, preset then bank). The last message is kind `7` sub `2`. Each preset message carries the wiring in fields 48–63 (one 3-byte mask per destination; bits 0–13 are the source jacks), trails in fields 16 and 17 (a 2-byte field whose first byte is 0 means 127), bypass in field 19, the advanced flag in field 20, and the name in field 32. The file keeps those masks and the wires read from bits 0–13. A slot missing from that stream is read on its own before the file is saved. The board stays on the preset that was already open, and that preset is selected again when the dump finishes. Progress and Stop stay available. When every slot still has its dump mask, restore sends function `[8, 0]`, waits for the pedal’s kind `8` sub `2`, and sends one preset message per reply (function `[8, 2]`, bank and preset in the later function bytes, masks in fields 48–63). A reply that arrived before that message was sent is not used for the next one. The next reply carries controller settings (kind `6` sub `1`). The reply after that sends function `[8, 1]`, and the pedal answers kind `8` sub `1`. That last reply can arrive while the pedal is still storing, so the desk waits up to 20 seconds. The pedal shows Receiving data dump during that upload. App settings keeps the MIDI log of the upload (each `OUT` the desk sent and each `IN` the pedal sent). Copy writes that log through the desktop app’s clipboard; the page clipboard is blocked in that window. A browser copy uses the page clipboard. A file saved before those masks were kept still writes settings, reads them back, and writes each preset with the read-back Save. The first missed reply stops the restore; slots already written stay written. Take a Morningstar editor backup before the first full write on hardware.
+- **Desk.** Pedal photos, jack assignments, stereo links, board layouts, and earlier saves, from `data/ml10x-desk.sqlite` through `GET`/`PUT /api/backup`. The browser adds the synth skin and hidden jack names. Restore replaces those SQLite tables, writes the skin and hidden names, and replaces the cached board layouts (`ml10x-desk.connection-layout.v3.*` and `v2`) in the open page. The MIDI session stays connected. The last MIDI port is not in the file.
+
+Restoring the pedal runs first. The desk section is applied after that, in the open page, so the pedal connection stays up.
+
 ## Browser localStorage keys (non-exhaustive)
 
 | Key pattern | Purpose |
@@ -196,7 +201,7 @@ Prefer those tokens and the `data-desk-shell` / `data-desk-tabs` / `data-style-b
 ## Out of scope unless Rami asks
 
 - MC6 Pro editor (published `0x70` with model `0x06` is the starting point; full editor needs a capture)
-- ML10X full backup/restore file format
+- Importing Morningstar’s ML10X backup JSON (`presetData` / `controllerData`; this desk uses its own file)
 - Decompiling or copying `editor.morningstar.io`
 - Treating [benemon/morningstar-sdk](https://github.com/benemon/morningstar-sdk) (MC8 Pro) as support for ML10X or MC6 Pro
 
@@ -205,6 +210,7 @@ Prefer those tokens and the `data-desk-shell` / `data-desk-tabs` / `data-style-b
 ```bash
 npm install
 npm run dev      # http://127.0.0.1:4179
+npm run dev:midi # MIDI-granted window onto that server (remote debugging :9229)
 npm test
 npm run coverage
 npm run lint

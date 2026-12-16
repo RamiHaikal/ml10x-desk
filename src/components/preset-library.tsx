@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +23,7 @@ import {
   type Connection,
   type PresetMemory,
 } from "@/lib/ml10x-memory";
+import { boardLayoutEpoch, subscribeBoardLayouts } from "@/lib/board-layout-store";
 import { archivePresetRevision } from "@/lib/preset-revision-store";
 import { usePedal } from "./pedal-connection";
 function presetLine(preset: PresetMemory) {
@@ -288,6 +289,13 @@ function PresetConnections({
   const [saving, setSaving] = useState(false);
   const [savedEpoch, setSavedEpoch] = useState(0);
   const [revisionRefresh, setRevisionRefresh] = useState(0);
+  const restoredLayouts = useSyncExternalStore(subscribeBoardLayouts, boardLayoutEpoch, () => 0);
+  const seenLayouts = useRef(restoredLayouts);
+  useEffect(() => {
+    if (restoredLayouts === seenLayouts.current) return;
+    seenLayouts.current = restoredLayouts;
+    setRevisionRefresh((tick) => tick + 1);
+  }, [restoredLayouts]);
   const [revisionApply, setRevisionApply] = useState<{ token: number; connections: Connection[] } | null>(null);
   const revisionToken = useRef(0);
   const openPreset = focus

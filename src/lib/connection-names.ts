@@ -69,6 +69,12 @@ export function setConnectionNameShown(connectorId: number, shown: boolean) {
   storeHidden(withConnectionNameShown(hidden, connectorId, shown));
 }
 
+/** Replace the hidden-name list. Used when a backup is restored. */
+export function replaceHiddenConnectionNames(ids: readonly number[]) {
+  ensureLoaded();
+  storeHidden(hiddenConnectorIds(ids));
+}
+
 export function setConnectionNamesShown(connectorIds: readonly number[], shown: boolean) {
   ensureLoaded();
   let next = hidden;

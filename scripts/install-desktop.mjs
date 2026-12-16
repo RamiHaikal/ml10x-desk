@@ -14,6 +14,14 @@ if (!fs.existsSync(path.join(source, "ML10X Desk.exe"))) {
   process.exit(1);
 }
 
+// The copy merges into the previous install and does not delete files that
+// the new bundle omits. Next serves a saved page from route-cache ahead of
+// the page just built, so an older install would keep showing the old screen.
+fs.rmSync(path.join(target, "resources", "standalone", ".next", "server", "route-cache"), {
+  recursive: true,
+  force: true,
+});
+
 fs.cpSync(source, target, { recursive: true, dereference: true });
 
 const shortcut = path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "ML10X Desk.lnk");

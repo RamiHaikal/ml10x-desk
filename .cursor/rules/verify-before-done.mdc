@@ -1,0 +1,33 @@
+---
+description: Finish a feature only after it is checked on the live pedal
+alwaysApply: true
+---
+
+# Verify before done
+
+A feature is not finished until the checks below have run in the same turn. Writing the code is one step. The live desk has to pass.
+
+## Before editing
+
+Write the acceptance checks in plain language: the screen, the action, and the result that counts as working.
+
+## The loop
+
+1. Implement the change and update the docs that describe it in the same turn.
+2. Run `npm test`. Run `npm run lint` when the change touches UI or routing.
+3. The dev server is `npm run dev` at `http://127.0.0.1:4179`. Read its log for compile and runtime errors.
+4. Open the dev MIDI window (`npm run dev:midi`, [scripts/dev-midi-window.cjs](scripts/dev-midi-window.cjs)). It grants `midi` and `midiSysex` and loads that dev server. Remote debugging is `http://127.0.0.1:9229`. Drive the page there.
+5. Select the ML10X and click Connect. Wait until Edit presets is showing the preset the pedal is already using. Loops and Controller settings unlock then.
+6. Click through the acceptance checks on that live session, including the other screens that share the changed state. Read the page console. A screenshot alone does not count.
+7. Fix what failed and run the same checks again.
+8. Say what ran on the unit.
+
+Cursor’s built-in browser has Web MIDI and refuses the permission. Try again does not show an Allow button, and the browser tools cannot grant it. Do not use that tab for Connect.
+
+## Writes
+
+Save, restore, and Controller settings writes run only when that write is the behavior under test. Other checks stay on reads, drafts, and navigation. Name any Save that was sent.
+
+If the port list is empty, the pedal is unplugged or another program has the port. Say so. Do not substitute sample memory.
+
+Skip this live pass only when the change cannot show on the desk (a pure module with a unit test, a doc, or a script). Say which checks ran.
