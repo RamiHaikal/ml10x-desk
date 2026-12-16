@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
     title: "ML10X desk",
     // Stock electron.exe carries Electron's icon; show the app's (npm run icon).
     icon: path.join(__dirname, "..", "build", "icon.ico"),
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.webContents.on("console-message", (event) => {
     if (event.message) console.log(`page: ${event.message}`);

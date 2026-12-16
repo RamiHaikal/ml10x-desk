@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { useDeviceMemory, type MemoryPhase } from "@/hooks/use-device-memory";
 import { setStoredChannel } from "@/lib/channel-preference";
+import "@/lib/desktop-bridge";
 
 type PedalValue = ReturnType<typeof useDeviceMemory> & { outputName: string | null };
 
@@ -43,7 +44,16 @@ export function PedalConnection({
   useEffect(() => {
     const leave = () => memoryRead.closeSession();
     window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
+    // The desktop app asks for this before it closes the window, so the pedal
+    // leaves the editor session while the MIDI port is still open.
+    window.ml10xDeskLeave = () => {
+      leave();
+      return true;
+    };
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      delete window.ml10xDeskLeave;
+    };
   }, [memoryRead.closeSession]);
 
   useEffect(() => {

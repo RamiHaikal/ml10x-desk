@@ -7,6 +7,8 @@ export type DesktopAppInfo = {
 
 declare global {
   interface Window {
+    /** Set by the desk while it can talk to the pedal. The desktop app calls it before the window closes. */
+    ml10xDeskLeave?: () => boolean;
     ml10xDesk?: {
       chooseBackupPath: (filename: string) => Promise<string | null>;
       writeBackup: (filePath: string, contents: string) => Promise<boolean>;

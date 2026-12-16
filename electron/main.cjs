@@ -196,11 +196,32 @@ async function openDesk() {
       nodeIntegration: false,
       sandbox: true,
       preload: path.join(__dirname, "preload.cjs"),
+      // Connect waits on timers and the next frame. A covered or minimized
+      // window would otherwise slow them down or stop them until it is shown.
+      backgroundThrottling: false,
     },
   });
   win.removeMenu();
   windowRef = win;
   attachNavigation(win, port);
+  // Let the page end the pedal's editor session before the window goes.
+  let leaving = false;
+  win.on("close", (event) => {
+    if (leaving) return;
+    leaving = true;
+    event.preventDefault();
+    const giveUp = new Promise((resolve) => setTimeout(resolve, 1500));
+    Promise.race([
+      win.webContents.executeJavaScript("window.ml10xDeskLeave ? window.ml10xDeskLeave() : false", true),
+      giveUp,
+    ])
+      .catch(() => {})
+      // MIDIOutput.send queues the message; give it a moment to reach the pedal.
+      .then(() => new Promise((resolve) => setTimeout(resolve, 150)))
+      .finally(() => {
+        if (!win.isDestroyed()) win.destroy();
+      });
+  });
   await win.loadURL(`http://127.0.0.1:${port}`);
 }
 

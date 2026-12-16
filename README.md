@@ -30,7 +30,7 @@ The app’s database is `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. A `dist:w
 
 About, on the same tab, shows the version, says this desk is unofficial and not made by Morningstar, shows where the desktop app keeps its data and log, and links to third-party notices. The first time you Save to the pedal, the desk asks once whether you want to back up first.
 
-Use a browser with Web MIDI (Chrome, Edge, Opera, or Brave). The Connect tab lists MIDI outputs as soon as the browser allows it — pick the ML10X, Connect, allow SysEx. A loading overlay stays up until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then.
+Use a browser with Web MIDI (Chrome, Edge, Opera, or Brave). The Connect tab lists MIDI outputs as soon as the browser allows it — pick the ML10X, Connect, allow SysEx. A loading overlay stays up until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then. Connect keeps going if you switch to another window. If it has not finished after 45 seconds, it stops and asks you to unplug the pedal’s USB cable and plug it back in.
 
 ```bash
 npm test

@@ -33,7 +33,7 @@ Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
 1. Plug in the ML10X over USB.
 2. On Connect, MIDI ports are listed on load. Pick the ML10X in the dropdown, click Connect (allow SysEx when prompted).
 3. The MIDI channel is taken from the pedal on that read; edit it (and Device ID, Input split, Loop bypass panel) under Controller settings.
-4. Connect covers the desk until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then.
+4. Connect covers the desk until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then. Connect does not depend on the window being in front: the desktop window and `npm run dev:midi` turn off background throttling (a covered or minimized window otherwise slowed the read's timers and never ran the next frame, so Connect stayed on Read 141 messages), and the desk polls for the board on a timer as well as the next frame, which also covers a hidden browser tab. Connect gives up after 45 s with a message to replug the pedal, and logs what it was waiting for to the console. Closing the desktop window first asks the page to leave the pedal’s editor session (`window.ml10xDeskLeave`), waiting at most 1.5 s.
 
 ## Desktop app
 
