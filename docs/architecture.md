@@ -13,7 +13,7 @@ Single page (`src/app/page.tsx` → `Desk`). **App settings** holds a Style fiel
 | **Connect** | On load, Web MIDI is probed so the output dropdown fills before Connect. Pick a device, then Connect. A loading overlay covers the desk until the active preset is on screen. MIDI channel is read from the pedal; edit it under Controller settings. There is no channel picker on this tab. If the read fails, the overlay closes and the message stays on this tab. |
 | **Edit presets** | Preset list from device memory, connection board, and a Name field for the open preset. The section tabs stay full height above the workspace. The workspace fills the rest of the viewable screen; the list and the board scroll inside it, and a tall board does not collapse the tabs. Save writes that name and the connections. After Connect, the board opens on the preset the pedal is already using. |
 | **Controller settings** | One page, everything waits for Save. **MIDI & device** (MIDI channel, Device ID, Input split, Loop bypass panel) is a summary line that expands. **Jacks** is a table in signal order with a row per jack: pedal photo, Name, Screen (2-character short name), optional Send and Return names, and Spillover; loop pairs carry a Stereo pedal switch. Firmware, UUID, and port sit in a footer. Save writes device options, names, and spillover to the pedal and the pedal library (photos, stereo links) to SQLite, then reads the settings back: a match says saved, a different reply says the pedal kept different settings and leaves the form dirty, no reply says sent but unconfirmed. Discard drops pedal edits and reloads the library. Changing MIDI channel also updates the stored MIDI channel preference. |
-| **App settings** | Style field for the four synth skins, plus backup and restore. The skin is local to this browser and does not need a pedal connection. A backup file can include the pedal, this desk, or both. |
+| **App settings** | Style field for the four synth skins, backup and restore, and About (version, unofficial notice, data folder, problem link, third-party notices). The skin is local to this browser and does not need a pedal connection. A backup file can include the pedal, this desk, or both. |
 
 `PedalConnection` wraps the desk: when an output is **ready** (Connect on the Connect tab) it opens a SysEx session, reads settings, the current bank’s names, and the active preset’s routing. The desk switches to Edit presets under the overlay and drops the overlay only once that preset’s board is visible. The session stays open until disconnect or page hide. `useWebMidi` probes ports on mount (`listed` / `empty`) so the dropdown is filled before Connect; Disconnect returns to `listed` without dropping MIDI access.
 
@@ -41,6 +41,8 @@ src/
     desk.tsx              # section tabs and Connect overlay
     synth-theme-bar.tsx   # Style field on App settings
     backup-restore.tsx    # Save and restore a desk backup file
+    about-desk.tsx        # About card on App settings
+    first-write-gate.tsx  # one-time question before the first Save to the pedal
     pedal-connection.tsx  # PedalConnection provider and usePedal
     preset-library.tsx    # presets workspace: bank list, preset list, Save, board host
     controller-settings.tsx # MIDI & device summary, jack table (names, screen name, spillover, stereo, photos)
@@ -167,6 +169,8 @@ This data is **desk-local**. It does not write photos or assignments into ML10X 
 
 ## Backup and restore
 
+An About card shows the version (from `package.json`), says the desk is unofficial and not Morningstar’s, lists the data folder and server log in the desktop app (Open data folder), and links to GitHub issues and, in the desktop app, `/third-party-notices.txt`, which `scripts/third-party-notices.mjs` writes during the desktop build from the server’s packages, Node, and the fonts. The first Save that writes the pedal (Edit presets or Controller settings) shows a question beside the button: Save to the pedal, Back up first (opens App settings), or Cancel. Only Save to the pedal records the answer (`ml10x-desk.first-write-acknowledged` in localStorage), so it is asked once per install.
+
 App settings saves and restores a JSON file with `format: "ml10x-desk-backup"` and `version: 1`. It is this desk’s file. It does not open in the Morningstar editor, and a Morningstar backup does not open here. A Morningstar export is about 160 KB: `presetData` (4 banks × 128 presets), `controllerData`, and a hash. Each of their presets stores wiring as `matrixArray` (16 destinations, three bytes each), a `bypass` number, and `tipT` / `ringT`.
 
 The file has two sections. Either one can be missing.
@@ -222,6 +226,8 @@ npm run desktop      # window only, after desktop-build exists
 npm run desktop:build
 npm run dist:win     # build, then install for the current user (Start menu)
 npm run dist:setup   # unsigned setup wizard, empty database, no local install
+# .github/workflows/release.yml builds the setup on windows-latest (Node pinned, it ships as the
+# desk server); a v* tag matching package.json attaches it to a draft GitHub Release.
 ```
 
 `npm test` and `npm run coverage` collect `src/lib/*.test.ts` by glob. The coverage gate (90% lines, 75% branches, 88% functions) measures every `src/lib` module the tests load; components and API routes are outside that denominator (their request parsing lives in `api-input.ts`, which is tested). Do not cache-bust a module import in a test (`?v=…`): V8 credits coverage to the first URL, so the real file would look untested. Split the test file when a store's module state needs a fresh start. `.github/workflows/ci.yml` runs install, test, coverage, lint, and build on Node 22 for every push to `main` and every pull request. `src/lib/ml10x-wire.test.ts` freezes the outbound wire frames and checks them with an XOR written in the test, not the production checksum, so an encoder regression is caught even though those frames are not hardware captures.

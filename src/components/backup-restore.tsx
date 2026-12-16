@@ -17,6 +17,7 @@ import {
 } from "@/lib/desk-backup";
 import { getSynthThemeSnapshot } from "@/lib/synth-theme";
 import type { PedalTransferProgress, PedalTransferResult } from "@/lib/ml10x-session";
+import "@/lib/desktop-bridge";
 
 function slotLabel(bank: number, preset: number) {
   return `Bank ${bank + 1}, preset ${preset}`;
@@ -56,16 +57,6 @@ async function readDeskSection(): Promise<DeskBackupSection> {
       hiddenConnectorNames: [...getHiddenConnectionNames()],
     },
   };
-}
-
-declare global {
-  interface Window {
-    ml10xDesk?: {
-      chooseBackupPath: (filename: string) => Promise<string | null>;
-      writeBackup: (filePath: string, contents: string) => Promise<boolean>;
-      copyText: (text: string) => Promise<boolean>;
-    };
-  }
 }
 
 function backupFilename(createdAt: string) {

@@ -232,6 +232,18 @@ ipcMain.handle("write-backup", async (_event, filePath, contents) => {
   return true;
 });
 
+ipcMain.handle("app-info", () => ({
+  version: app.getVersion(),
+  dataDirectory: dataDirectory(),
+  serverLog: path.join(app.getPath("userData"), "server.log"),
+}));
+
+ipcMain.handle("open-data-folder", async () => {
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  // shell.openPath resolves to "" on success and to an error message otherwise.
+  return (await shell.openPath(app.getPath("userData"))) === "";
+});
+
 if (gotLock) {
   app.on("second-instance", () => {
     if (!windowRef) return;

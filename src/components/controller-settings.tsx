@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useFirstWriteGate } from "@/components/first-write-gate";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -84,6 +85,7 @@ function onOff(value: boolean | null) {
 
 export function ControllerSettings() {
   const draft = useControllerDraft();
+  const firstWrite = useFirstWriteGate();
   const { memoryRead, memory, libraryDirty, pedalChanged, canSave, saving, status } = draft;
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
   const [deviceOpen, setDeviceOpen] = useState(false);
@@ -192,9 +194,10 @@ export function ControllerSettings() {
           >
             Discard
           </Button>
-          <Button type="button" onClick={() => void draft.save()} disabled={!canSave || discarding}>
+          <Button type="button" onClick={() => firstWrite.guard(() => void draft.save())} disabled={!canSave || discarding}>
             {saving ? "Saving…" : "Save"}
           </Button>
+          {firstWrite.prompt ? <div className="basis-full">{firstWrite.prompt}</div> : null}
         </div>
 
         {/* MIDI & device — set once, so collapsed to a summary */}

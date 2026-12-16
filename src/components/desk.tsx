@@ -22,6 +22,8 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ControllerSettings, PedalConnection, PresetLibrary } from "@/components/device-memory";
 import { BackupRestore } from "@/components/backup-restore";
 import { SynthThemeBar } from "@/components/synth-theme-bar";
+import { AboutDesk } from "@/components/about-desk";
+import { OPEN_SECTION_EVENT, sectionFromEvent } from "@/lib/first-write";
 import type { MemoryPhase } from "@/hooks/use-device-memory";
 import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
 import { ensureBoardLayouts } from "@/lib/board-layout-store";
@@ -71,6 +73,16 @@ export function Desk() {
 
   useEffect(() => {
     void ensureBoardLayouts();
+  }, []);
+
+  // "Back up first" on the first Save asks for App settings.
+  useEffect(() => {
+    const open = (event: Event) => {
+      const wanted = sectionFromEvent(event);
+      if (wanted) setSection(wanted);
+    };
+    window.addEventListener(OPEN_SECTION_EVENT, open);
+    return () => window.removeEventListener(OPEN_SECTION_EVENT, open);
   }, []);
 
   const selectedOutput = midi.outputs.find((port) => port.id === midi.outputId);
@@ -258,6 +270,15 @@ export function Desk() {
                 </CardHeader>
                 <CardContent>
                   <BackupRestore />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>About</CardTitle>
+                  <CardDescription>Version, what this desk is, and where it keeps your files.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <AboutDesk />
                 </CardContent>
               </Card>
             </TabsPanel>

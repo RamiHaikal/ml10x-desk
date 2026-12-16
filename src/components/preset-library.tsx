@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { useFirstWriteGate } from "@/components/first-write-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -287,6 +288,7 @@ function PresetConnections({
   const memoryRead = usePedal();
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const firstWrite = useFirstWriteGate();
   const [savedEpoch, setSavedEpoch] = useState(0);
   const [revisionRefresh, setRevisionRefresh] = useState(0);
   const restoredLayouts = useSyncExternalStore(subscribeBoardLayouts, boardLayoutEpoch, () => 0);
@@ -388,7 +390,7 @@ function PresetConnections({
             <Button
               type="button"
               data-save-preset=""
-              onClick={() => {
+              onClick={() => firstWrite.guard(() => {
                 const replaced = loaded.map((connection) => ({ ...connection }));
                 const replacedName = cleanPresetName(loadedName);
                 const bank = focus.bank;
@@ -422,7 +424,7 @@ function PresetConnections({
                           : "The pedal still has the previous connections.",
                   );
                 });
-              }}
+              })}
               disabled={!dirty || saving}
             >
               Save
@@ -442,6 +444,7 @@ function PresetConnections({
               />
             ) : null}
           </div>
+          {firstWrite.prompt}
           <p className={cn("text-sm text-muted-foreground", !status && "sr-only")} aria-live="polite">
             {status ?? ""}
           </p>

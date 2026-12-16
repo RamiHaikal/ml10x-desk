@@ -1,6 +1,14 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { NextConfig } from "next";
 
+// The About card shows this. Read at build time; the config runs from the project root.
+const { version } = JSON.parse(readFileSync(path.join(process.cwd(), "package.json"), "utf8")) as { version: string };
+
 const nextConfig: NextConfig = {
+  env: {
+    ML10X_DESK_VERSION: version,
+  },
   // Desktop installs set DESKTOP_BUILD so `next build` emits a standalone
   // server the Electron app can ship. A normal `npm run build` stays as it is.
   ...(process.env.DESKTOP_BUILD === "1"

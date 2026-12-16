@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const buildRoot = path.join(projectRoot, "desktop-build");
@@ -81,6 +82,15 @@ copyTree(path.join(projectRoot, ".next", "static"), path.join(standaloneDest, ".
 const nodeDir = path.join(buildRoot, "node");
 fs.mkdirSync(nodeDir, { recursive: true });
 fs.copyFileSync(process.execPath, path.join(nodeDir, "node.exe"));
+
+// App settings › About links to this file (served by the desk server).
+const listed = writeThirdPartyNotices({
+  standalone: standaloneDest,
+  nodeExe: process.execPath,
+  projectNodeModules: path.join(projectRoot, "node_modules"),
+  output: path.join(standaloneDest, "public", "third-party-notices.txt"),
+});
+console.log(`Wrote third-party notices for ${listed} packages.`);
 
 const seedDirectory = path.join(buildRoot, "seed");
 fs.mkdirSync(seedDirectory, { recursive: true });
