@@ -1,13 +1,13 @@
 # Context for the next local agent
 
-Rami Haikal wants his own editor for Morningstar gear so he can add features later. Build independent software that speaks published (and recovered-on-his-hardware) MIDI protocols. Do not copy Morningstar’s editor source, assets, or wording.
+ML10X Desk is an independent, open-source (MIT) editor for the Morningstar ML10X. Build independent software that speaks published (and recovered-on-a-real-unit) MIDI protocols. Do not copy Morningstar’s editor source, assets, or wording.
 
-Work on Rami’s computer. The ML10X is plugged in there. A cloud machine cannot see the pedal. Web MIDI on a cloud machine failed with “platform initialization failed”. A cloud demo is not a working setup.
+Work on a computer with an ML10X plugged in over USB. A cloud machine cannot see the pedal. Web MIDI on a cloud machine failed with “platform initialization failed”. A cloud demo is not a working setup.
 
 ## Devices
 
 - Morningstar ML10X loop switcher (primary target of this package)
-- Morningstar MC6 Pro MIDI controller (later, only if he asks)
+- Morningstar MC6 Pro MIDI controller (later, only if the maintainer asks)
 
 ## What this package is
 
@@ -19,7 +19,7 @@ App settings has a Style field for four synth skins (Wavetable, Neon, Faceplate,
 
 Full layout and module map: [architecture.md](architecture.md). Protocol survey: [morningstar-protocol.md](morningstar-protocol.md).
 
-## Run it on his computer
+## Run it
 
 ```bash
 npm install
@@ -37,7 +37,7 @@ Open http://127.0.0.1:4179 in Chrome, Edge, Opera, or Brave.
 
 Write the acceptance checks first. Run `npm test` (`npm run lint` for UI or routing). With `npm run dev` already up, `npm run dev:midi` opens a window that grants System Exclusive and loads `http://127.0.0.1:4179`. Remote debugging is `http://127.0.0.1:9229`. Select the ML10X, click Connect, and wait until Edit presets shows the preset the pedal is already using. Run the checks there, read the dev log and the page console, and fix failures before stopping. Save, restore, and Controller settings writes run only when that write is under test. Cursor’s browser refuses Web MIDI, so it is not the Connect check. See `.cursor/rules/verify-before-done.mdc`.
 
-`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). `npm run dist:setup` writes the unsigned setup wizard `dist-desktop/ML10X-Desk-Setup-<version>.exe` (default folder `%LOCALAPPDATA%\Programs\ML10X Desk`, the same one `dist:win` copies into) and does not seed the project database; the build stops if any database or earlier build gets into the server bundle. Run that setup from drive C: on Rami’s PC; from `L:` it stops with “Error writing temporary file”. That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing. The desktop build clears Next’s saved page cache first, and both installers remove the saved page left in the previous install, so the window cannot keep serving an older screen.
+`npm run dist:win` installs the desktop app for the current user (Start menu **ML10X Desk**, files in `%LOCALAPPDATA%\Programs\ML10X Desk`). `npm run dist:setup` writes the unsigned setup wizard `dist-desktop/ML10X-Desk-Setup-<version>.exe` (default folder `%LOCALAPPDATA%\Programs\ML10X Desk`, the same one `dist:win` copies into) and does not seed the project database; the build stops if any database or earlier build gets into the server bundle. If a setup started from a second drive stops with “Error writing temporary file”, run it from `C:` (seen on the maintainer’s PC). That app keeps its own SQLite file in `%APPDATA%\ML10X Desk\data\`. `npm run dev` still uses `data/ml10x-desk.sqlite` in the project. `npm run desktop` opens the packaged window without installing. The desktop build clears Next’s saved page cache first, and both installers remove the saved page left in the previous install, so the window cannot keep serving an older screen.
 
 ## What to do next
 
@@ -45,9 +45,9 @@ Connect shows a loading overlay until Edit presets is showing the preset the ped
 
 Confirmed on the unit: a deleted connection stays gone after Save and a reload.
 
-## Later, only if he asks
+## Later, only if the maintainer asks
 
-- MC6 Pro: names and PC/CC can start from Morningstar’s published SysEx API, opcode `0x70`, model id `0x06`. A full editor needs a USB capture of the official editor on his unit.
+- MC6 Pro: names and PC/CC can start from Morningstar’s published SysEx API, opcode `0x70`, model id `0x06`. A full editor needs a USB capture of the official editor on a unit.
 - Morningstar’s ML10X backup JSON is not imported. Uncovered advanced-editor opcodes still benefit from a capture of the official editor saving one simple preset and one advanced preset.
 
 ## Do not
