@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Generic electric guitar, drawn for ML10X Desk. Not any brand's model. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ececec"/><stop offset="1" stop-color="#d9d9d9"/>
+    </linearGradient>
+    <radialGradient id="body" cx="0.45" cy="0.55" r="0.6">
+      <stop offset="0" stop-color="#2f7fb8"/><stop offset="0.75" stop-color="#1d4f78"/><stop offset="1" stop-color="#112f49"/>
+    </radialGradient>
+    <linearGradient id="neck" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9b483"/><stop offset="1" stop-color="#c49a64"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f4f4"/><stop offset="1" stop-color="#a9a9a9"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <ellipse cx="512" cy="950" rx="190" ry="18" fill="#000" opacity="0.08"/>
+
+  <!-- Headstock: plain angled paddle, three tuners a side -->
+  <path d="M478 70 L546 70 Q560 70 558 86 L552 214 L472 214 L466 86 Q464 70 478 70 Z" fill="#3a2a20"/>
+  <g fill="url(#metal)" stroke="#8a8a8a" stroke-width="2">
+    <circle cx="446" cy="104" r="11"/><circle cx="446" cy="146" r="11"/><circle cx="446" cy="188" r="11"/>
+    <circle cx="578" cy="104" r="11"/><circle cx="578" cy="146" r="11"/><circle cx="578" cy="188" r="11"/>
+  </g>
+  <g stroke="#9a9a9a" stroke-width="5">
+    <path d="M457 104 H476"/><path d="M457 146 H476"/><path d="M457 188 H476"/>
+    <path d="M567 104 H548"/><path d="M567 146 H548"/><path d="M567 188 H548"/>
+  </g>
+  <rect x="478" y="212" width="68" height="8" fill="#efe9dc"/>
+
+  <!-- Neck -->
+  <path d="M480 220 L544 220 L548 560 L476 560 Z" fill="url(#neck)"/>
+  <g stroke="#8d8d8d" stroke-width="3">
+    <path d="M480 262 H544"/><path d="M480 302 H545"/><path d="M479 340 H545"/><path d="M479 376 H545"/>
+    <path d="M479 410 H546"/><path d="M478 442 H546"/><path d="M478 472 H546"/><path d="M478 500 H547"/>
+    <path d="M477 526 H547"/>
+  </g>
+  <g fill="#3a2a20"><circle cx="512" cy="321" r="5"/><circle cx="512" cy="393" r="5"/><circle cx="512" cy="457" r="5"/><circle cx="502" cy="513" r="5"/><circle cx="522" cy="513" r="5"/></g>
+
+  <!-- Body: symmetric double cutaway -->
+  <path d="M512 560
+           C 470 560, 452 520, 420 505
+           C 380 486, 330 500, 322 560
+           C 316 610, 352 640, 346 690
+           C 338 760, 300 800, 318 862
+           C 338 930, 430 946, 512 946
+           C 594 946, 686 930, 706 862
+           C 724 800, 686 760, 678 690
+           C 672 640, 708 610, 702 560
+           C 694 500, 644 486, 604 505
+           C 572 520, 554 560, 512 560 Z" fill="url(#body)" stroke="#0c2236" stroke-width="4"/>
+  <path d="M512 560 C 554 560, 572 520, 604 505" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="4"/>
+
+  <!-- Two humbuckers, bridge, controls -->
+  <g>
+    <rect x="460" y="610" width="104" height="44" rx="6" fill="#1b1b1b"/>
+    <rect x="460" y="722" width="104" height="44" rx="6" fill="#1b1b1b"/>
+    <g fill="#7a7a7a">
+      <circle cx="478" cy="632" r="5"/><circle cx="496" cy="632" r="5"/><circle cx="514" cy="632" r="5"/><circle cx="532" cy="632" r="5"/><circle cx="550" cy="632" r="5"/>
+      <circle cx="478" cy="744" r="5"/><circle cx="496" cy="744" r="5"/><circle cx="514" cy="744" r="5"/><circle cx="532" cy="744" r="5"/><circle cx="550" cy="744" r="5"/>
+    </g>
+    <rect x="458" y="800" width="108" height="26" rx="5" fill="url(#metal)" stroke="#8a8a8a" stroke-width="2"/>
+    <g fill="url(#metal)" stroke="#8a8a8a" stroke-width="2">
+      <circle cx="626" cy="800" r="16"/><circle cx="650" cy="846" r="16"/><circle cx="604" cy="866" r="16"/>
+    </g>
+    <rect x="384" y="664" width="10" height="34" rx="4" fill="url(#metal)" stroke="#8a8a8a" stroke-width="2"/>
+  </g>
+
+  <!-- Strings -->
+  <g stroke="#e8e8e8" stroke-width="1.6" opacity="0.9">
+    <path d="M490 214 L486 812"/><path d="M499 214 L497 812"/><path d="M508 214 L507 812"/>
+    <path d="M516 214 L517 812"/><path d="M525 214 L527 812"/><path d="M534 214 L538 812"/>
+  </g>
+</svg>

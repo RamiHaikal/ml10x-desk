@@ -1,0 +1,93 @@
+name: release
+
+# Builds the Windows setup on a clean runner. A pushed tag (v0.9.0-beta, matching
+# package.json) puts the setup on a draft GitHub Release; nothing is published
+# until someone presses Publish. Run it by hand to get the setup as an artifact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # The setup ships this runner's node.exe as the desk server, so pin it.
+      # node:sqlite needs Node 22.5 or later.
+      NODE_VERSION: "22.23.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version." >&2
+            exit 1
+          fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build the setup
+        run: npm run dist:setup
+
+      - name: Check the package
+        shell: bash
+        run: |
+          unpacked=dist-desktop/win-unpacked
+          leaks=$(find "$unpacked" \( -iname '*.sqlite*' -o -path '*/standalone/dist-desktop*' -o -path '*/standalone/desktop-build*' -o -path '*/standalone/data/*' \) | head -n 5)
+          if [ -n "$leaks" ]; then
+            echo "The package contains files it must not ship:" >&2
+            echo "$leaks" >&2
+            exit 1
+          fi
+          test -f "$unpacked/resources/node/node.exe"
+          test -f "$unpacked/resources/standalone/server.js"
+          ls -l dist-desktop/*.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml10x-desk-setup
+          path: dist-desktop/ML10X-Desk-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          args=(--draft --title "ML10X Desk $GITHUB_REF_NAME")
+          # docs/release-notes/<version>.md is the release text when it exists.
+          if [ -f "docs/release-notes/$version.md" ]; then
+            args+=(--notes-file "docs/release-notes/$version.md")
+          else
+            args+=(--generate-notes)
+          fi
+          # A version such as 0.9.0-beta is marked as a pre-release.
+          case "$version" in *-*) args+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist-desktop/ML10X-Desk-Setup-*.exe "${args[@]}"

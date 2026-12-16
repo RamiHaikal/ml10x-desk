@@ -328,7 +328,7 @@ describe("ML10X session", () => {
 
   it("reads every requested slot and writes that capture back", async () => {
     let introduced = false;
-    let bank = 0;
+    const bank = 0;
     const responder: Responder = (bytes, session) => {
       const kind = bytes[6];
       const sub = bytes[7];

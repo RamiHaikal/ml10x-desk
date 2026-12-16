@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { writeThirdPartyNotices } from "./third-party-notices.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const buildRoot = path.join(projectRoot, "desktop-build");
@@ -59,6 +60,22 @@ fs.rmSync(buildRoot, { recursive: true, force: true });
 copyTree(standaloneSource, standaloneDest);
 fs.rmSync(path.join(standaloneDest, "data"), { recursive: true, force: true });
 fs.rmSync(path.join(standaloneDest, "desktop-build"), { recursive: true, force: true });
+fs.rmSync(path.join(standaloneDest, "dist-desktop"), { recursive: true, force: true });
+
+// The server bundle must not carry a database or an earlier build. A traced
+// dist-desktop once nested every build inside the next one, with the seeded
+// library in each, past Windows path limits.
+const leaks = [];
+for (const entry of fs.readdirSync(standaloneDest, { recursive: true })) {
+  const relative = String(entry).replaceAll("\\", "/");
+  if (/\.sqlite(-wal|-shm|-journal)?$/i.test(relative) || /^(dist-desktop|desktop-build|data)(\/|$)/.test(relative)) {
+    leaks.push(relative);
+  }
+}
+if (leaks.length > 0) {
+  console.error(`The desktop server bundle contains files it must not ship:\n  ${leaks.slice(0, 10).join("\n  ")}`);
+  process.exit(1);
+}
 copyTree(path.join(projectRoot, "public"), path.join(standaloneDest, "public"));
 copyTree(path.join(projectRoot, ".next", "static"), path.join(standaloneDest, ".next", "static"));
 
@@ -66,10 +83,23 @@ const nodeDir = path.join(buildRoot, "node");
 fs.mkdirSync(nodeDir, { recursive: true });
 fs.copyFileSync(process.execPath, path.join(nodeDir, "node.exe"));
 
+// App settings › About links to this file (served by the desk server).
+const listed = writeThirdPartyNotices({
+  standalone: standaloneDest,
+  nodeExe: process.execPath,
+  projectNodeModules: path.join(projectRoot, "node_modules"),
+  output: path.join(standaloneDest, "public", "third-party-notices.txt"),
+});
+console.log(`Wrote third-party notices for ${listed} packages.`);
+
 const seedDirectory = path.join(buildRoot, "seed");
 fs.mkdirSync(seedDirectory, { recursive: true });
+const release = process.argv.includes("--release");
 const projectDatabase = path.join(projectRoot, "data", "ml10x-desk.sqlite");
-if (fs.existsSync(projectDatabase)) {
+if (release) {
+  // A setup people download must not carry this machine's pedal library.
+  console.log("Release build. The first launch creates an empty database.");
+} else if (fs.existsSync(projectDatabase)) {
   snapshotDatabase(projectDatabase, path.join(seedDirectory, "ml10x-desk.sqlite"));
   console.log("Seeded the desktop database from data/ml10x-desk.sqlite");
 } else {

@@ -222,7 +222,18 @@ export function JackCard({
           ) : null}
         </span>
       ) : (
-        <span className={`block py-1 text-xs leading-4 whitespace-nowrap ${node.ringGroup === null ? "px-1.5" : "px-4"}`}>
+        <span
+          className={`block text-xs leading-4 whitespace-nowrap ${
+            // An output card without a photo keeps its main and trail marks clear of the name.
+            ports && (tipIsOutput || ringIsOutput)
+              ? node.ringGroup === null
+                ? "py-2 pr-1.5 pl-6"
+                : "py-3.5 pr-4 pl-9"
+              : node.ringGroup === null
+                ? "px-1.5 py-1"
+                : "px-4 py-1"
+          }`}
+        >
           {name}
         </span>
       )}

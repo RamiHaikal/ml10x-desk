@@ -18,6 +18,8 @@ import {
 } from "@/lib/pedal-library";
 import { GENERIC_PHOTOS, type GenericPhoto } from "@/lib/generic-photos";
 import { loadPlaygroundCatalog } from "@/lib/pedal-playground";
+import { PEDAL_PLAYGROUND_SITE } from "@/lib/pedal-photo-search";
+import { usePedalPhotoSearch } from "@/components/pedal-photo-search-setting";
 
 function usePedalLibrary() {
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
@@ -114,7 +116,8 @@ export function PedalPicker({
   const [catalog, setCatalog] = useState<Pedal[] | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const matches = searchPedals(catalog ?? [], query);
+  const searchOnline = usePedalPhotoSearch();
+  const matches = searchOnline ? searchPedals(catalog ?? [], query) : [];
 
   function closeAssign() {
     setAssigning(false);
@@ -137,7 +140,7 @@ export function PedalPicker({
   function openSearch() {
     setOpen(true);
     setGenericsOpen(false);
-    if (catalog) return;
+    if (!searchOnline || catalog) return;
     setCatalogError(null);
     void loadPlaygroundCatalog()
       .then(setCatalog)
@@ -249,7 +252,13 @@ export function PedalPicker({
       <div className="relative">
         <Input
           value={query}
-          placeholder={assigned.length > 0 ? "Add another pedal" : "Search Pedal Playground"}
+          placeholder={
+            searchOnline
+              ? assigned.length > 0
+                ? "Add another pedal"
+                : "Search Pedal Playground"
+              : "Pedal name"
+          }
           aria-label="Search pedals"
           aria-expanded={open}
           aria-controls={listId}
@@ -269,8 +278,13 @@ export function PedalPicker({
             role="listbox"
             className="absolute z-10 mt-1 flex max-h-64 w-full flex-col overflow-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
           >
-            {catalogError ? <li className="px-2 py-1.5 text-sm text-destructive">{catalogError}</li> : null}
-            {!catalog && !catalogError ? (
+            {!searchOnline ? (
+              <li className="px-2 py-1.5 text-xs text-muted-foreground" data-photo-search-off="">
+                Online photo search is off. Turn it on in App settings › Pedal photos.
+              </li>
+            ) : null}
+            {searchOnline && catalogError ? <li className="px-2 py-1.5 text-sm text-destructive">{catalogError}</li> : null}
+            {searchOnline && !catalog && !catalogError ? (
               <li className="px-2 py-1.5 text-sm text-muted-foreground">Loading Pedal Playground…</li>
             ) : null}
             {catalog && query.trim().length < 2 ? (
@@ -303,6 +317,21 @@ export function PedalPicker({
                 {query.trim() ? `Add “${query.trim()}”` : "Add a pedal"}
               </button>
             </li>
+            {searchOnline && catalog ? (
+              <li className="px-2 pt-1 pb-0.5 text-[10px] text-muted-foreground" data-photo-credit="">
+                Photos from{" "}
+                <a
+                  className="underline underline-offset-2"
+                  href={PEDAL_PLAYGROUND_SITE}
+                  target="_blank"
+                  rel="noreferrer"
+                  onMouseDown={(event) => event.preventDefault()}
+                >
+                  Pedal Playground
+                </a>{" "}
+                and its contributors
+              </li>
+            ) : null}
           </ul>
         ) : null}
       </div>

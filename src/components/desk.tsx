@@ -22,9 +22,16 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ControllerSettings, PedalConnection, PresetLibrary } from "@/components/device-memory";
 import { BackupRestore } from "@/components/backup-restore";
 import { SynthThemeBar } from "@/components/synth-theme-bar";
+import { AboutDesk } from "@/components/about-desk";
+import { PedalPhotoSearchSetting } from "@/components/pedal-photo-search-setting";
+import { OPEN_SECTION_EVENT, sectionFromEvent } from "@/lib/first-write";
 import type { MemoryPhase } from "@/hooks/use-device-memory";
 import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
 import { ensureBoardLayouts } from "@/lib/board-layout-store";
+
+const CONNECT_LIMIT_MS = 45_000;
+const CONNECT_STALLED =
+  "Connect did not finish. Unplug the ML10X's USB cable for a few seconds, plug it back in, and connect again.";
 
 type PedalSession = {
   phase: MemoryPhase;
@@ -73,6 +80,16 @@ export function Desk() {
     void ensureBoardLayouts();
   }, []);
 
+  // "Back up first" on the first Save asks for App settings.
+  useEffect(() => {
+    const open = (event: Event) => {
+      const wanted = sectionFromEvent(event);
+      if (wanted) setSection(wanted);
+    };
+    window.addEventListener(OPEN_SECTION_EVENT, open);
+    return () => window.removeEventListener(OPEN_SECTION_EVENT, open);
+  }, []);
+
   const selectedOutput = midi.outputs.find((port) => port.id === midi.outputId);
   const [hadConnection, setHadConnection] = useState(false);
 
@@ -80,23 +97,51 @@ export function Desk() {
 
   useEffect(() => {
     if (!opening || !session.presetReady || section !== "presets") return;
+    // Poll on a timer as well as the next frame: a hidden tab or window
+    // never runs requestAnimationFrame, and Connect would wait for ever.
     let frame = 0;
+    let timer = 0;
     let cancelled = false;
     const look = () => {
       if (cancelled) return;
       const board = document.querySelector("[data-connection-board]");
       if (board && !board.closest("[hidden]")) {
+        cancelled = true;
         setOpening(false);
         return;
       }
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
       frame = requestAnimationFrame(look);
+      timer = window.setTimeout(look, 100);
     };
-    frame = requestAnimationFrame(look);
+    look();
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
     };
   }, [opening, session.presetReady, section]);
+
+  // Connect must not cover the desk forever. The read alone is capped at 30 s.
+  const watch = useRef<Record<string, unknown>>({});
+  useEffect(() => {
+    watch.current = { session, liveAttempt, attempt, section };
+  });
+  useEffect(() => {
+    if (!opening) return;
+    const timer = window.setTimeout(() => {
+      const board = document.querySelector("[data-connection-board]");
+      console.warn("ml10x-desk: Connect did not finish", {
+        ...watch.current,
+        board: Boolean(board),
+        boardHidden: Boolean(board?.closest("[hidden]")),
+      });
+      setConnectFault(CONNECT_STALLED);
+      setOpening(false);
+    }, CONNECT_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [opening]);
 
   function beginConnect() {
     if (!selectedOutput) return;
@@ -251,6 +296,15 @@ export function Desk() {
               </Card>
               <Card>
                 <CardHeader>
+                  <CardTitle>Pedal photos</CardTitle>
+                  <CardDescription>Where the photos on the jack table can come from.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <PedalPhotoSearchSetting />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
                   <CardTitle>Backup and restore</CardTitle>
                   <CardDescription>
                     A file from this desk. It can hold the pedal, the saved desk, or both.
@@ -258,6 +312,15 @@ export function Desk() {
                 </CardHeader>
                 <CardContent>
                   <BackupRestore />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>About</CardTitle>
+                  <CardDescription>Version, what this desk is, and where it keeps your files.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <AboutDesk />
                 </CardContent>
               </Card>
             </TabsPanel>

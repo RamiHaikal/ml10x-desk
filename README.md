@@ -1,42 +1,83 @@
-Read [AGENTS.md](AGENTS.md) and [docs/README.md](docs/README.md) before changing this project. Agents must keep those docs accurate after behavior changes.
+# ML10X Desk
 
-# ML10X desk
+A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows. Wire each preset by dragging cables between your pedals, name your jacks, and back up the whole pedal to one file.
 
-A browser app for a Morningstar ML10X loop switcher. An editor SysEx session (model id `7`) reads the pedal and writes connector names, spillover flags, presets, and controller settings.
-- **Connection board** — connected loops on the preset grid; unused ones in a vertical reserve bench on the left (one pedal per row). The dotted grid fills the visible board, so a pedal can be dropped anywhere in that panel. Drag between board and bench, or use **Arrange by signal path** / **Send unconnected to bench**. Drag a right-hand dot onto a card to add a connection, or drag an existing arrow to reconnect it. Click an arrow to trace it: that wire stays bright, the rest of the board fades, and the source and destination cards are marked From and To. While it is traced, × stays on that wire only. Click a pedal to open a panel floating over the right side of the board, listing every connection to and from it. Duplicate routes in that list are marked with a Duplicate chip. The × beside a name removes that wire. Hover an arrow and click × to remove one, **Randomize all** to wire every pedal between the inputs and the outputs, or **Randomize selected** to rewire only the pedals you have selected (Shift-click adds a pedal, on the board or the reserve bench). One wire between any pair of jacks, and no matrix feedback loop, or **Clear connections** to drop every wire and leave the cards in place. **Undo** and **Redo** step through board edits from this visit, including ones made before the last Save (Ctrl+Z, Ctrl+Y). Undoing past that Save leaves the board unsaved until you Save again. **Earlier saves**, next to Save, lists each Save that replaced a name or a wiring (the last 20 per preset, in the local SQLite file) and puts that name and wiring back on the board; cards already placed keep their spot, and any card the wiring needs comes back from the bench. The open preset has a Name field (12 characters). Save writes that name with the preset and reads it back before reporting success. Pedal photos, stereo links, and board arrangements stay in the local SQLite library (`data/ml10x-desk.sqlite`), not on the pedal. Arrangements already saved in this browser are copied into that file the next time the desk opens.
+> **Unofficial.** ML10X Desk is not made, endorsed, or supported by Morningstar Engineering. It is an independent project that talks to the pedal over USB MIDI.
 
-The MIDI channel is filled from the pedal after a successful read; edit it under Controller settings.
+![Edit presets: a preset wired on the connection board](docs/images/edit-presets.png)
 
-## Run
+## Download
 
-```bash
-npm install
-npm run dev
-```
+Get the latest setup from the **[Releases page](https://github.com/RamiHaikal/ml10x-editor/releases)**: `ML10X-Desk-Setup-<version>.exe`.
 
-Open [http://127.0.0.1:4179](http://127.0.0.1:4179).
+- Windows 10 or 11, 64-bit. Nothing else to install: no browser, Node.js, or drivers.
+- The setup is **not code-signed yet**. Windows SmartScreen will say "Windows protected your PC": click **More info**, then **Run anyway**.
+- You choose whether to install just for you or for everyone on the computer, and where. The app is added to the Start menu, the desktop, and Settings › Apps.
+- To update, install the new version over the old one. Your data stays.
 
-## Install
+Tested on ML10X firmware **1.2.0.251124441**. Other firmware versions have not been tested.
 
-`npm run dist:win` builds a Windows app and installs it for the current user. Node and a separate browser are not required. The Start menu entry is **ML10X Desk**. The program files live in `%LOCALAPPDATA%\Programs\ML10X Desk`. The same build is also at `dist-desktop/win-unpacked/ML10X Desk.exe`.
+## Before you save to the pedal
 
-The app’s database is `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. The first launch copies the project database from `data/` when that file was present at build time. After that, the app keeps its own copy. Installing again does not wipe it.
+**Save writes to the ML10X.** Edit presets and Controller settings change what is stored on the pedal, and Restore overwrites every preset. Before your first Save, take a backup with Morningstar's own editor and one from **App settings › Backup and restore**. The desk asks once before its first write.
 
-`npm run desktop` opens the same window from the project folder without copying it into Program files. `npm run dev` is still the way to work on the code in a browser. The browser and the installed app do not share `localStorage` (skin, last MIDI port). Presets stay on the pedal. Photos, stereo links, board layouts, and earlier saves follow the database each one is using.
+## Getting started
 
-**App settings** has a Style field for four synth-software looks (Wavetable, Neon, Faceplate, Phosphor). Each one changes type, size, and how the controls sit, not only the colors. The choice stays in this browser and does not need the pedal connected. The same tab can save a backup file and restore it. The file can hold the pedal (every preset’s wiring and the controller settings) and the data this desk keeps locally (photos, stereo links, board layouts, earlier saves, the skin, and hidden jack names). Restoring the pedal needs the unit connected. The file is this desk’s own JSON, not a Morningstar editor backup.
+1. Plug the ML10X into your computer over USB.
+2. Open **ML10X Desk**, pick the ML10X on the **Connect** tab, and click **Connect**.
+3. The desk reads the whole pedal (a few seconds) and opens **Edit presets** on the preset the pedal is using.
 
-Use a browser with Web MIDI (Chrome, Edge, Opera, or Brave). The Connect tab lists MIDI outputs as soon as the browser allows it — pick the ML10X, Connect, allow SysEx. A loading overlay stays up until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then.
+Close Morningstar's editor first: only one program at a time can talk to the pedal.
 
-```bash
-npm test
-npm run lint
-```
+## Features
 
-## Docs
+### Edit presets
 
-| File | Purpose |
-| --- | --- |
-| [docs/architecture.md](docs/architecture.md) | App structure, MIDI paths, storage |
-| [docs/morningstar-protocol.md](docs/morningstar-protocol.md) | Protocol survey for ML10X and MC6 Pro |
-| [docs/local-agent-brief.md](docs/local-agent-brief.md) | Short agent handoff |
+- All 128 presets in each of the four banks, with search.
+- A **connection board** for each preset. Drag from a card's right-hand dot to another card to add a cable, drag a cable's end to move it, or click a cable to trace it from source to destination.
+- Splits and merges, stereo loops, and both output feeds (main and trail).
+- **Arrange by signal path**, **Randomize all** or **Randomize selected**, and **Clear connections**. The desk never makes a feedback loop.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) for every board edit in a visit.
+- **Earlier saves**: the last 20 versions of each preset you saved, kept on your computer, ready to put back on the board.
+- Rename a preset (up to 12 characters). Save writes it to the pedal and reads it back to confirm.
+
+### Controller settings
+
+![Controller settings: jack names, screen names, and spillover](docs/images/controller-settings.png)
+
+- One table for every jack: its name, the two-letter name on the pedal's screen, spillover, and stereo pairs.
+- MIDI channel, device ID, input split, and the loop bypass panel.
+- A photo of the pedal on each jack: your own photo, a drawn generic one, or an optional online search (see [Credits](#credits)).
+- Nothing is written until you press Save, and Discard undoes everything.
+
+### App settings
+
+![App settings: style, pedal photos, backup, about](docs/images/app-settings.png)
+
+- Four looks (Wavetable, Neon, Faceplate, Phosphor), each with its own type and layout.
+- **Backup and restore** to one file: the pedal (all 4 × 128 presets and the controller settings) and the desk (photos, board layouts, earlier saves).
+- **About**: version, where your files are, and **Report a problem**.
+
+## Your data and privacy
+
+- Your library, board layouts, and earlier saves are in `%APPDATA%\ML10X Desk`. Uninstalling the app leaves that folder in place. **App settings › About › Open data folder** opens it.
+- Presets and controller settings live on the pedal itself.
+- The desk has no account, no analytics, and no telemetry. It goes online only if you turn on the pedal photo search.
+
+## Report a problem
+
+[Open an issue](https://github.com/RamiHaikal/ml10x-editor/issues). Please say which firmware your ML10X runs and what you did, and attach the server log named in **App settings › About** if the desk failed.
+
+## Build from source
+
+See [docs/development.md](docs/development.md). In short: Node.js 22.5 or later, `npm install`, `npm run dev`, and `npm run dist:setup` for the Windows setup.
+
+## Credits
+
+- **Pedal photo search** is optional and off by default (**App settings › Pedal photos**). When you turn it on, the catalog and its photos come from [Pedal Playground](https://www.pedalplayground.com), collected by the [Pedal Playground project](https://github.com/PedalPlayground/pedalplayground) and its contributors. ML10X Desk is not part of Pedal Playground, and none of its photos ship with the app.
+- Built with Electron, Next.js, React, and Node.js. Full notices are in **App settings › About › Third-party notices**.
+- Morningstar and ML10X are trademarks of Morningstar Engineering, used here only to say which pedal this desk works with.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Rami Haikal
