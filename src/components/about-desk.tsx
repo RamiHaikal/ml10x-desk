@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { DesktopAppInfo } from "@/lib/desktop-bridge";
 
+const ISSUES_URL = "https://github.com/RamiHaikal/ml10x-editor/issues";
+
 /** App settings › About: version, what this desk is, where it keeps its files. */
 export function AboutDesk() {
   const [desktop, setDesktop] = useState<DesktopAppInfo | null>(null);
@@ -35,7 +37,8 @@ export function AboutDesk() {
       </p>
       <p className="text-muted-foreground">
         An unofficial editor for the Morningstar ML10X. It is not made, endorsed, or supported by Morningstar
-        Engineering. Save and Restore write to the pedal, so keep a backup of the pedal before you change it.
+        Engineering. Save and Restore write to the pedal, so keep a backup of the pedal before you change it. Tested
+        on ML10X firmware 1.2.0.251124441. Free software under the MIT licence.
       </p>
       <div className="flex flex-col gap-1">
         <p className="font-medium">Where your files are</p>
@@ -46,7 +49,7 @@ export function AboutDesk() {
                 Pedal photos, board layouts, and earlier saves: <code className="break-all">{desktop.dataDirectory}</code>
               </p>
               <p className="text-muted-foreground">
-                Server log: <code className="break-all">{desktop.serverLog}</code>
+                Server log, useful in a problem report: <code className="break-all">{desktop.serverLog}</code>
               </p>
             </>
           ) : null
@@ -74,6 +77,9 @@ export function AboutDesk() {
             Open data folder
           </Button>
         ) : null}
+        <a className={buttonVariants({ variant: "outline" })} href={ISSUES_URL} target="_blank" rel="noreferrer">
+          Report a problem
+        </a>
         {isDesktop ? (
           <a className={buttonVariants({ variant: "ghost" })} href="/third-party-notices.txt" target="_blank" rel="noreferrer">
             Third-party notices

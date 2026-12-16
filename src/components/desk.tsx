@@ -23,6 +23,7 @@ import { ControllerSettings, PedalConnection, PresetLibrary } from "@/components
 import { BackupRestore } from "@/components/backup-restore";
 import { SynthThemeBar } from "@/components/synth-theme-bar";
 import { AboutDesk } from "@/components/about-desk";
+import { PedalPhotoSearchSetting } from "@/components/pedal-photo-search-setting";
 import { OPEN_SECTION_EVENT, sectionFromEvent } from "@/lib/first-write";
 import type { MemoryPhase } from "@/hooks/use-device-memory";
 import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
@@ -291,6 +292,15 @@ export function Desk() {
                 </CardHeader>
                 <CardContent>
                   <SynthThemeBar />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pedal photos</CardTitle>
+                  <CardDescription>Where the photos on the jack table can come from.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <PedalPhotoSearchSetting />
                 </CardContent>
               </Card>
               <Card>

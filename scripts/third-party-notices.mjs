@@ -78,6 +78,13 @@ export function writeThirdPartyNotices({ standalone, nodeExe, output, projectNod
     `Fonts (SIL Open Font License 1.1, served with the app): ${FONTS.join(", ")}.`,
     "Licence text: https://openfontlicense.org",
     "",
+    "Pedal photo search (optional, off by default): the catalog and photos come from",
+    "Pedal Playground (https://www.pedalplayground.com), collected by the Pedal",
+    "Playground project and its contributors",
+    "(https://github.com/PedalPlayground/pedalplayground). They are downloaded only",
+    "when you turn on \"Search pedal photos online\" in App settings, and are not",
+    "shipped with ML10X Desk. ML10X Desk is not part of Pedal Playground.",
+    "",
   ];
 
   const nodeLicence = path.join(path.dirname(nodeExe), "LICENSE");
