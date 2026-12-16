@@ -29,6 +29,37 @@ Tested on ML10X firmware **1.2.0.251124441**. Other firmware versions have not b
 
 Close Morningstar's editor first: only one program at a time can talk to the pedal.
 
+## What ML10X Desk adds
+
+Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X Desk edits the same presets and settings, and adds:
+
+**A real app**
+- Installs like any Windows program and works offline. No browser, and no web page that has to stay open.
+
+**A board you can play with**
+- Pedal photos on every jack, so a preset looks like your pedalboard instead of a list of loop names.
+- **Arrange by signal path** lays the whole preset out left to right in one click, and a reserve bench keeps unused loops out of the way.
+- **Trace** a cable to see where it comes from and where it goes. Duplicate routes are marked.
+- **Randomize** a routing with every loop, or only the loops you pick, to find new sounds.
+- The desk never lets you wire a feedback loop, even one that would only appear when a loop is bypassed.
+
+**Safety nets**
+- **Earlier saves**: the last 20 versions of every preset you saved, ready to put back.
+- Controller settings changes wait for one Save, and Discard undoes all of them.
+- A one-time reminder to back up before the first write to the pedal.
+
+**One backup for everything**
+- One file holds the whole pedal (all 4 × 128 presets and the controller settings) and everything the desk keeps: photos, board layouts, earlier saves, and your look.
+
+**Your look**
+- Four complete skins (Wavetable, Neon, Faceplate, Phosphor), each with its own type and layout.
+
+## What it does not do (yet)
+
+- **No switch between simple and advanced mode.** Morningstar's editor can turn a preset from simple to advanced and back. ML10X Desk keeps each preset in the mode it has on the pedal, with one exception: if you add a split, a merge, or a second feed into an output, Save makes that preset advanced, because a simple preset cannot store those. There is no way to turn an advanced preset back into a simple one here, so use Morningstar's editor for that.
+- **Morningstar backup files can't be opened.** ML10X Desk saves and restores its own backup file, not the one Morningstar's editor makes.
+- **Windows only**, and only the ML10X (not the MC series controllers).
+
 ## Features
 
 ### Edit presets
