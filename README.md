@@ -28,7 +28,7 @@ The app’s database is `%APPDATA%\ML10X Desk\data\ml10x-desk.sqlite`. A `dist:w
 
 **App settings** has a Style field for four synth-software looks (Wavetable, Neon, Faceplate, Phosphor). Each one changes type, size, and how the controls sit, not only the colors. The choice stays in this browser and does not need the pedal connected. The same tab can save a backup file and restore it. The file can hold the pedal (every preset’s wiring and the controller settings) and the data this desk keeps locally (photos, stereo links, board layouts, earlier saves, the skin, and hidden jack names). Restoring the pedal needs the unit connected. The file is this desk’s own JSON, not a Morningstar editor backup.
 
-About, on the same tab, shows the version, says this desk is unofficial and not made by Morningstar, shows where the desktop app keeps its data and log, and links to problem reports and third-party notices. The first time you Save to the pedal, the desk asks once whether you want to back up first.
+About, on the same tab, shows the version, says this desk is unofficial and not made by Morningstar, shows where the desktop app keeps its data and log, and links to third-party notices. The first time you Save to the pedal, the desk asks once whether you want to back up first.
 
 Use a browser with Web MIDI (Chrome, Edge, Opera, or Brave). The Connect tab lists MIDI outputs as soon as the browser allows it — pick the ML10X, Connect, allow SysEx. A loading overlay stays up until Edit presets is showing the preset the pedal is already using. Controller settings unlocks then.
 
