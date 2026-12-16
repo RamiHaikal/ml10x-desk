@@ -12,10 +12,12 @@
     "start": "next start --hostname 0.0.0.0 --port 4179",
     "desktop:build": "node scripts/build-desktop.mjs",
     "desktop": "electron .",
-    "dist:win": "npm run desktop:build && electron-builder --win dir && node scripts/install-desktop.mjs",
+    "dist:win": "npm run icon && npm run desktop:build && electron-builder --win dir && node scripts/install-desktop.mjs",
+    "dist:setup": "npm run icon && node scripts/build-desktop.mjs --release && node scripts/patch-electron-builder.cjs && electron-builder --win nsis --publish never",
     "lint": "eslint",
     "test": "node --experimental-strip-types --test \"src/lib/*.test.ts\"",
-    "coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/lib/*.ts\" --test-coverage-exclude=\"src/lib/*.test.ts\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=88 --test \"src/lib/*.test.ts\""
+    "coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/lib/*.ts\" --test-coverage-exclude=\"src/lib/*.test.ts\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=88 --test \"src/lib/*.test.ts\"",
+    "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -48,7 +50,8 @@
     },
     "files": [
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "extraResources": [
       {
@@ -71,7 +74,24 @@
       "target": [
         "dir"
       ],
-      "signAndEditExecutable": false
-    }
+      "signExecutable": false,
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ML10X Desk",
+      "artifactName": "ML10X-Desk-Setup-${version}.exe",
+      "uninstallDisplayName": "ML10X Desk",
+      "deleteAppDataOnUninstall": false,
+      "include": "scripts/installer.nsh"
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
   }
 }

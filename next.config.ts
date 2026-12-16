@@ -6,10 +6,13 @@ const nextConfig: NextConfig = {
   ...(process.env.DESKTOP_BUILD === "1"
     ? {
         output: "standalone" as const,
-        // The build opens the project database while tracing routes. Leave that
-        // file out of the bundle. The desktop app keeps its own copy in app data.
+        // The database path is built from process.cwd(), so the tracer pulls in
+        // project folders. Leave out the project database and the desktop build
+        // output: dist-desktop holds earlier builds, each with a seeded copy of
+        // the library, and tracing it nested every build inside the next one.
+        // The desktop app keeps its own database in app data.
         outputFileTracingExcludes: {
-          "/*": ["./data/**/*"],
+          "/*": ["./data/**/*", "./dist-desktop/**/*", "./desktop-build/**/*", "**/*.sqlite"],
         },
       }
     : {}),

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- ML10X Desk app icon: a signal path that splits through two loops and merges again. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#252c3b"/>
+      <stop offset="1" stop-color="#11151d"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="150" y1="0" x2="874" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#36e0c2"/>
+      <stop offset="0.5" stop-color="#7fd0ff"/>
+      <stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
+      <stop offset="0" stop-color="#3a4a66" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3a4a66" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#glow)"/>
+  <rect x="34" y="34" width="956" height="956" rx="214" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="4"/>
+
+  <g fill="none" stroke="url(#signal)" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 512 H330"/>
+    <path d="M330 512 C 410 512, 430 350, 512 350 C 594 350, 614 512, 694 512"/>
+    <path d="M330 512 C 410 512, 430 674, 512 674 C 594 674, 614 512, 694 512"/>
+    <path d="M694 512 H874"/>
+  </g>
+
+  <g stroke="url(#signal)" stroke-width="40" fill="#151a24">
+    <circle cx="330" cy="512" r="74"/>
+    <circle cx="512" cy="350" r="74"/>
+    <circle cx="512" cy="674" r="74"/>
+    <circle cx="694" cy="512" r="74"/>
+  </g>
+  <g fill="#eef6ff">
+    <circle cx="330" cy="512" r="24"/>
+    <circle cx="512" cy="350" r="24"/>
+    <circle cx="512" cy="674" r="24"/>
+    <circle cx="694" cy="512" r="24"/>
+  </g>
+</svg>
