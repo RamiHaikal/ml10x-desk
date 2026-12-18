@@ -51,6 +51,13 @@ export const LOOPS: readonly LoopDef[] = [
   { id: "e-ring", pair: "E", contact: "Ring", engageCc: 19, toggleCc: 29 },
 ] as const;
 
+/** The loop for a jack id: A–E tip are 4–8, A–E ring are 9–13. */
+export function loopForGroup(group: number): LoopDef | undefined {
+  if (group >= 4 && group <= 8) return LOOPS[(group - 4) * 2];
+  if (group >= 9 && group <= 13) return LOOPS[(group - 9) * 2 + 1];
+  return undefined;
+}
+
 export const PAIRS = ["A", "B", "C", "D", "E"] as const;
 
 export type CcMessage = {

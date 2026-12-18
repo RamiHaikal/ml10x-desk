@@ -73,3 +73,19 @@ describe("board history", () => {
     assert.equal(history.entries[history.index].connections[0].to, 3);
   });
 });
+
+describe("bypass in board history", () => {
+  const board = (bypass?: number) => ({ connections: [], positions: {}, benched: [], bypass });
+
+  it("records a bypass change and keeps it through a wiring edit", () => {
+    const start = createBoardHistory(board(0));
+    const bypassed = pushBoardEdit(start, board(0x200));
+    assert.equal(bypassed.index, 1);
+    const wired = pushBoardEdit(bypassed, {
+      connections: [{ from: 0, to: 9, engaged: true }],
+      positions: {},
+      benched: [],
+    });
+    assert.deepEqual(wired.entries.map((entry) => entry.bypass), [0, 0x200, 0x200]);
+  });
+});

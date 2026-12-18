@@ -58,10 +58,10 @@ function destinationPort(connection: Connection) {
  * Ports tied to the same destination are one electrical node, and a jack that
  * feeds two destinations joins those nodes. Main and trail stay apart. An
  * engaged loop is only a one-way hop from its send to its return. Passing a
- * `bypassed` loop shorts that send to that return and takes the hop out, which
+ * `bypassed` loops shorts each send to its return and takes the hop out, which
  * is how an advanced bypass turns a parallel split into a howl.
  */
-function matrixFeedsBack(connections: readonly Connection[], inputSplit: boolean, bypassed?: number) {
+function matrixFeedsBack(connections: readonly Connection[], inputSplit: boolean, bypassed: readonly number[] = []) {
   const parent = new Map<number, number>();
   function find(port: number): number {
     const known = parent.get(port);
@@ -82,11 +82,11 @@ function matrixFeedsBack(connections: readonly Connection[], inputSplit: boolean
 
   if (inputSplit) unite(0, 1);
   for (const connection of connections) unite(sourcePort(connection), destinationPort(connection));
-  if (bypassed !== undefined) unite(sendPort(bypassed), returnPort(bypassed));
+  for (const loop of bypassed) unite(sendPort(loop), returnPort(loop));
 
   const hops = new Map<number, number[]>();
   for (const loop of LOOPS) {
-    if (loop === bypassed) continue;
+    if (bypassed.includes(loop)) continue;
     const from = find(sendPort(loop));
     const to = find(returnPort(loop));
     const list = hops.get(from);
@@ -112,7 +112,7 @@ function matrixFeedsBack(connections: readonly Connection[], inputSplit: boolean
   }
 
   return LOOPS.some((loop) => {
-    if (loop === bypassed) return false;
+    if (bypassed.includes(loop)) return false;
     return reaches(find(returnPort(loop)), find(sendPort(loop)));
   });
 }
@@ -120,7 +120,16 @@ function matrixFeedsBack(connections: readonly Connection[], inputSplit: boolean
 /** Engaged routing, and the same routing with any one loop bypassed. */
 export function routingFeedsBack(connections: readonly Connection[], inputSplit = false) {
   if (matrixFeedsBack(connections, inputSplit)) return true;
-  return LOOPS.some((loop) => matrixFeedsBack(connections, inputSplit, loop));
+  return LOOPS.some((loop) => matrixFeedsBack(connections, inputSplit, [loop]));
+}
+
+/** True when bypassing these loops together lets another loop's return reach its own send. */
+export function bypassFeedsBack(
+  connections: readonly Connection[],
+  bypassed: readonly number[],
+  inputSplit = false,
+) {
+  return matrixFeedsBack(connections, inputSplit, bypassed);
 }
 
 function pairTaken(connections: readonly Connection[], from: number, to: number) {

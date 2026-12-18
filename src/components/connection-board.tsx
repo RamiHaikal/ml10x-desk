@@ -32,6 +32,7 @@ import {
   type BoardNode,
 } from "@/lib/board-session";
 import { JackCard } from "./jack-card";
+import { LoopBypass } from "./loop-bypass";
 import {
   connectionPath,
   nearestWireIndex,
@@ -70,7 +71,9 @@ import {
   connectorIdForGroup,
   connectorName,
   isInputGroup,
+  isLoopGroup,
   isOutputGroup,
+  withLoopBypass,
   type Connection,
   type ConnectorMemory,
 } from "@/lib/ml10x-memory";
@@ -233,6 +236,10 @@ export function ConnectionBoard({
   onRestore,
   onReplaceAll,
   onClear,
+  bypass = null,
+  bypassPanelOn = false,
+  onBypass,
+  onLiveBypass,
   inputSplit = false,
   saving = false,
   savedEpoch = 0,
@@ -248,6 +255,12 @@ export function ConnectionBoard({
   onRestore?: (connections: Connection[]) => void;
   onReplaceAll?: (connections: Connection[]) => void;
   onClear?: () => boolean;
+  /** Loops saved as bypassed, one bit per jack. Null when the preset is simple. */
+  bypass?: number | null;
+  /** The pedal's Loop bypass panel setting. */
+  bypassPanelOn?: boolean;
+  onBypass?: (mask: number) => void;
+  onLiveBypass?: (group: number, bypassed: boolean) => boolean;
   /** Pedal global: input tip is copied onto input ring, so those jacks are one source. */
   inputSplit?: boolean;
   saving?: boolean;
@@ -262,6 +275,8 @@ export function ConnectionBoard({
     getHiddenConnectionNames,
     getHiddenConnectionNamesServer,
   );
+  const bypassRef = useRef(bypass ?? 0);
+  bypassRef.current = bypass ?? 0;
   const markerId = useId().replace(/:/g, "");
   const stageRef = useRef<HTMLDivElement>(null);
   const benchRef = useRef<HTMLElement | null>(null);
@@ -295,6 +310,7 @@ export function ConnectionBoard({
       connections,
       positions: initial.positions,
       benched: initial.benched,
+      bypass: bypassRef.current,
     }),
   );
   const [ports, setPorts] = useState<Record<string, Point>>({});
@@ -352,6 +368,7 @@ export function ConnectionBoard({
         connections,
         positions: next.positions,
         benched: next.benched,
+        bypass: bypassRef.current,
       }),
     );
     setSelection([]);
@@ -397,6 +414,7 @@ export function ConnectionBoard({
         connections: connectionsRef.current,
         positions: next.positions,
         benched: next.benched,
+        bypass: bypassRef.current,
       };
       if (sameBoardSnapshot(current.entries[0], snapshot)) return;
       setHistory(createBoardHistory(snapshot));
@@ -418,6 +436,7 @@ export function ConnectionBoard({
       connections: connectionsRef.current,
       positions: next.positions,
       benched: next.benched,
+      bypass: bypassRef.current,
     };
     setHistory(createBoardHistory(snapshot));
     setPositions(next.positions);
@@ -450,9 +469,21 @@ export function ConnectionBoard({
         connections: connectionsRef.current,
         positions: positionsRef.current,
         benched: benchedRef.current,
+        bypass: bypassRef.current,
       });
     });
   }, [connections]);
+
+  useEffect(() => {
+    setHistory((current) => {
+      const entry = current.entries[current.index];
+      const mask = bypass ?? 0;
+      if (!entry || entry.bypass === mask) return current;
+      const entries = current.entries.slice();
+      entries[current.index] = { ...entry, bypass: mask };
+      return { entries, index: current.index };
+    });
+  }, [bypass]);
 
   useEffect(() => {
     if (appliedSaveRef.current === savedEpoch) return;
@@ -656,6 +687,9 @@ export function ConnectionBoard({
       if (plan.holdLayout) holdLayout.current = plan.holdLayout;
       onRestoreRef.current?.(plan.snapshot.connections.map((connection) => ({ ...connection })));
     }
+    if (plan.snapshot.bypass !== undefined && plan.snapshot.bypass !== bypassRef.current) {
+      onBypass?.(plan.snapshot.bypass);
+    }
     setHistory(plan.history);
     setPositions(plan.snapshot.positions);
     setBenched([...plan.snapshot.benched]);
@@ -663,6 +697,20 @@ export function ConnectionBoard({
     setSelectedWire(null);
     setMarquee(null);
     persist(plan.snapshot.positions, plan.snapshot.benched);
+  }
+
+  function editBypass(group: number, bypassed: boolean) {
+    if (!onBypass || saving) return;
+    const next = withLoopBypass(bypassRef.current, group, bypassed);
+    const nextHistory = pushBoardEdit(historyRef.current, {
+      connections: connectionsRef.current,
+      positions: positionsRef.current,
+      benched: benchedRef.current,
+      bypass: next,
+    });
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+    onBypass(next);
   }
 
   function undo() {
@@ -1276,6 +1324,7 @@ export function ConnectionBoard({
     selectedGroups.includes(connection.from) ? [{ connection, index }] : [],
   );
   const duplicateRoutes = duplicateRouteKeys(connections);
+  const selectedLoops = selectedGroups.filter(isLoopGroup);
 
   function renderWire(index: number, emphasis: "rest" | "hover" | "selected") {
     const connection = connections[index];
@@ -1710,6 +1759,20 @@ export function ConnectionBoard({
                 <X />
               </Button>
             </div>
+            {selectedLoops.length > 0 && onBypass && onLiveBypass ? (
+              <LoopBypass
+                key={selectedLoops.join(",")}
+                loops={selectedLoops}
+                connections={connections}
+                connectors={connectors}
+                bypass={bypass}
+                inputSplit={inputSplit}
+                panelOn={bypassPanelOn}
+                disabled={saving}
+                onBypass={editBypass}
+                onLive={onLiveBypass}
+              />
+            ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto py-2">
               {(
                 [

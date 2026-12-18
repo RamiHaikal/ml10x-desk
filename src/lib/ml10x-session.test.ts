@@ -665,3 +665,61 @@ describe("copyPresetBody", () => {
     assert.equal(source.presets.some((item) => item.bank === 2), false);
   });
 });
+
+describe("loop bypass", () => {
+  /** A pedal on bank 0 preset 3 holding an advanced preset, which stores field 19 when a save carries it. */
+  function advancedPedal(options: { keepsBypass?: boolean } = {}) {
+    let mask = [0x7f, 0x7f, 0x03];
+    const base = connectedResponder();
+    const harness = setup((bytes, session) => {
+      if (bytes[6] === 6 && bytes[7] === 2) {
+        const at = bytes.findIndex((byte, index) => byte === 0x7f && bytes[index + 1] === 19 && bytes[index + 2] === 3);
+        if (at > 0 && options.keepsBypass !== false) mask = bytes.slice(at + 3, at + 6);
+        return;
+      }
+      if (equal(bytes, buildRequest(selectPreset(3)))) {
+        session.receive(frame([6, 0, 3, 0, 127], [[5, [4]], [19, mask], [20, [127]], [32, text("Clean")]]));
+        return;
+      }
+      base(bytes, session);
+    });
+    return harness;
+  }
+  const saves = (sent: number[][]) => sent.filter((bytes) => bytes[6] === 6 && bytes[7] === 2);
+
+  it("stores the loops to bypass and reads them back", async () => {
+    const { session, sent } = advancedPedal();
+    await session.readAll();
+    await session.loadPreset(0, 3);
+    assert.equal(await session.savePreset(0, 3, OPEN_CONNECTIONS, "Clean", { bypass: 1 << 9 }), "saved");
+    assert.ok(saves(sent)[0]?.join(",").includes("127,19,3,0,4,0"));
+    assert.equal(session.memory.presets.find((item) => item.preset === 3)?.bypass, 0x200);
+  });
+
+  it("leaves the pedal's mask out of a save that did not change it", async () => {
+    const { session, sent } = advancedPedal();
+    await session.readAll();
+    await session.loadPreset(0, 3);
+    assert.equal(await session.savePreset(0, 3, OPEN_CONNECTIONS, "Clean"), "saved");
+    assert.equal(saves(sent)[0]?.join(",").includes("127,19,3"), false);
+    assert.equal(session.memory.presets.find((item) => item.preset === 3)?.bypass, 0xffff);
+  });
+
+  it("says so when the pedal keeps its own mask", async () => {
+    const { session } = advancedPedal({ keepsBypass: false });
+    await session.readAll();
+    await session.loadPreset(0, 3);
+    assert.equal(await session.savePreset(0, 3, OPEN_CONNECTIONS, "Clean", { bypass: 0 }), "bypass-rejected");
+  });
+
+  it("sends the live CC for a loop on the pedal's channel", async () => {
+    const { session, sent } = advancedPedal();
+    assert.equal(session.sendLoopBypass(9, true), false);
+    await session.readAll();
+    assert.equal(session.sendLoopBypass(9, true), true);
+    assert.deepEqual(sent.at(-1), [0xb3, 11, 0]);
+    assert.equal(session.sendLoopBypass(8, false), true);
+    assert.deepEqual(sent.at(-1), [0xb3, 18, 127]);
+    assert.equal(session.sendLoopBypass(2, true), false);
+  });
+});

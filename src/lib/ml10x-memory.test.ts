@@ -22,6 +22,8 @@ import {
   parseSysex,
   presetNeedsAdvanced,
   remember,
+  savedLoopBypass,
+  withLoopBypass,
   replaceConnection,
   withConnection,
   withoutConnection,
@@ -520,5 +522,19 @@ describe("ML10X memory session", () => {
     const bytes = buildRequest(ENTER_SESSION);
     bytes[16] ^= 0x01;
     assert.equal(parseSysex(bytes), null);
+  });
+});
+
+describe("saved loop bypass", () => {
+  it("reads loops only, and nothing from a simple preset", () => {
+    assert.equal(savedLoopBypass({ advanced: true, bypass: 0xffff }), 0x3ff0);
+    assert.equal(savedLoopBypass({ advanced: true, bypass: null }), 0);
+    assert.equal(savedLoopBypass({ advanced: false, bypass: 0xffff }), 0);
+  });
+
+  it("sets and clears one loop, and ignores Input and Output", () => {
+    assert.equal(withLoopBypass(0, 9, true), 0x200);
+    assert.equal(withLoopBypass(0x210, 9, false), 0x10);
+    assert.equal(withLoopBypass(0x10, 2, true), 0x10);
   });
 });

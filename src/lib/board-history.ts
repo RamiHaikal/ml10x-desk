@@ -8,6 +8,8 @@ export type BoardSnapshot = {
   connections: readonly Connection[];
   positions: Record<number, BoardPoint>;
   benched: number[];
+  /** Loops saved as bypassed. An edit that leaves it out keeps the previous one. */
+  bypass?: number;
 };
 
 /**
@@ -42,11 +44,13 @@ function clonePositions(positions: Readonly<Record<number, BoardPoint>>): Record
 }
 
 export function cloneBoardSnapshot(snapshot: BoardSnapshot): BoardSnapshot {
-  return {
+  const next: BoardSnapshot = {
     connections: cloneConnections(snapshot.connections),
     positions: clonePositions(snapshot.positions),
     benched: [...snapshot.benched],
   };
+  if (snapshot.bypass !== undefined) next.bypass = snapshot.bypass;
+  return next;
 }
 
 export function sameBoardConnections(left: readonly Connection[], right: readonly Connection[]) {
@@ -75,6 +79,7 @@ function samePositions(left: Readonly<Record<number, BoardPoint>>, right: Readon
 
 export function sameBoardSnapshot(left: BoardSnapshot, right: BoardSnapshot) {
   if (!sameBoardConnections(left.connections, right.connections)) return false;
+  if (left.bypass !== undefined && right.bypass !== undefined && left.bypass !== right.bypass) return false;
   if (left.benched.length !== right.benched.length) return false;
   if (left.benched.some((group, index) => group !== right.benched[index])) return false;
   return samePositions(left.positions, right.positions);
@@ -89,6 +94,6 @@ export function pushBoardEdit(history: BoardHistory, snapshot: BoardSnapshot): B
   const current = history.entries[history.index];
   if (current && sameBoardSnapshot(current, snapshot)) return history;
   const entries = history.entries.slice(0, history.index + 1);
-  entries.push(cloneBoardSnapshot(snapshot));
+  entries.push(cloneBoardSnapshot({ ...snapshot, bypass: snapshot.bypass ?? current?.bypass }));
   return { entries, index: entries.length - 1 };
 }

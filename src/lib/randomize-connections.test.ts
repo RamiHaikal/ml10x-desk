@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BOARD_GROUPS, layoutBoard } from "./connection-layout.ts";
 import { isInputGroup, isOutputGroup, presetNeedsAdvanced, sameConnectionSet, type Connection } from "./ml10x-memory.ts";
-import { randomizeConnections, routingFeedsBack } from "./randomize-connections.ts";
+import { bypassFeedsBack, randomizeConnections, routingFeedsBack } from "./randomize-connections.ts";
 import { boardNodes } from "./stereo-link.ts";
 
 const INPUTS = [0, 1];
@@ -241,5 +241,16 @@ describe("randomize connections", () => {
     assert.equal(inChain, true);
     assert.ok(positions[stereo.tipGroup]);
     assert.equal(positions[9], undefined);
+  });
+});
+
+describe("bypassFeedsBack", () => {
+  it("flags a parallel split, not a series chain", () => {
+    const wire = (from: number, to: number) => ({ from, to, engaged: true });
+    const series = [wire(0, 4), wire(4, 5), wire(5, 2)];
+    assert.equal(bypassFeedsBack(series, [4, 5]), false);
+    const parallel = [wire(0, 4), wire(0, 5), wire(4, 6), wire(5, 6), wire(6, 2)];
+    assert.equal(bypassFeedsBack(parallel, []), false);
+    assert.equal(bypassFeedsBack(parallel, [4]), true);
   });
 });

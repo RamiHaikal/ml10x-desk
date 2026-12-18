@@ -17,6 +17,7 @@ import {
   buildPreset,
   buildPresetUpload,
   buildRequest,
+  LOOP_BYPASS_MASK,
   cleanPresetName,
   emptyMemory,
   keepOpenBankNames,
@@ -36,6 +37,7 @@ import {
   type PresetMemory,
   type SysexView,
 } from "./ml10x-memory.ts";
+import { encode, loopEngage, loopForGroup } from "./ml10x-map.ts";
 
 export type SessionTransport = {
   send(bytes: number[]): void;
@@ -102,13 +104,15 @@ export type BankLoadResult =
   | { ok: true; named: number; connections: number | null }
   | { ok: false; reason: "busy" | "cancelled" | "no-names" };
 
-export type SavePresetResult = "saved" | "name-rejected" | "rejected" | "unavailable" | "busy" | "cancelled";
+export type SavePresetResult = "saved" | "name-rejected" | "bypass-rejected" | "rejected" | "unavailable" | "busy" | "cancelled";
 
 export type SavePresetOptions = {
   /** Chooses the simple or advanced write. Omitted keeps the pedal's current mode. */
   advanced?: boolean;
   tipTrails?: number | null;
   ringTrails?: number | null;
+  /** Loops to store as bypassed (advanced only). Omitted leaves the pedal's own mask alone. */
+  bypass?: number;
 };
 
 export type PedalTransferProgress = {
@@ -200,6 +204,7 @@ export function copyPresetBody(
   target.advanced = source.advanced;
   target.tipTrails = source.tipTrails;
   target.ringTrails = source.ringTrails;
+  target.bypass = source.bypass ?? null;
   target.connections = source.connections.map((connection) => ({ ...connection }));
   if (!target.name && source.name) target.name = source.name;
   presets.sort((left, right) => left.bank * 128 + left.preset - (right.bank * 128 + right.preset));
@@ -425,6 +430,7 @@ export class Ml10xSession {
       advanced,
       tipTrails: options && "tipTrails" in options ? options.tipTrails ?? null : existing?.tipTrails ?? null,
       ringTrails: options && "ringTrails" in options ? options.ringTrails ?? null : existing?.ringTrails ?? null,
+      bypass: advanced ? options?.bypass ?? null : null,
       hasBody: existing?.hasBody ?? false,
       connections: connections.map((connection) => ({ ...connection })),
     };
@@ -467,6 +473,13 @@ export class Ml10xSession {
       if (!gotBody) return "rejected";
       const stored = this.state.presets.find((item) => item.bank === bank && item.preset === preset);
       if (!stored || !sameConnectionSet(stored.connections, connections)) return "rejected";
+      if (
+        typeof nextPreset.bypass === "number" &&
+        (typeof stored.bypass !== "number" ||
+          (stored.bypass & LOOP_BYPASS_MASK) !== (nextPreset.bypass & LOOP_BYPASS_MASK))
+      ) {
+        return "bypass-rejected";
+      }
       if (sawNameField && replyName !== writtenName) return "name-rejected";
       this.state = {
         ...this.state,
@@ -480,6 +493,18 @@ export class Ml10xSession {
       this.handler = null;
       this.running = false;
     }
+  }
+
+  /**
+   * Engage or bypass one loop of the current preset now, with the published CC.
+   * Nothing is stored and the pedal does not report the result.
+   */
+  sendLoopBypass(group: number, bypassed: boolean) {
+    const channel = this.state.midiChannel;
+    const loop = loopForGroup(group);
+    if (this.running || this.stopped || !loop || !channel) return false;
+    this.transport.send(encode(channel, loopEngage(loop, !bypassed)));
+    return true;
   }
 
   /** Send the settings message built from `memory`, and adopt it as the session state. */
@@ -676,7 +701,8 @@ export class Ml10xSession {
         });
         if (this.cancelRequested) return { ok: false, reason: "cancelled", bank: preset.bank, preset: preset.preset };
         if (written !== "saved") {
-          const reason = written === "busy" ? "unavailable" : written === "cancelled" ? "cancelled" : written;
+          const reason =
+            written === "busy" ? "unavailable" : written === "bypass-rejected" ? "rejected" : written;
           return { ok: false, reason, bank: preset.bank, preset: preset.preset };
         }
         report?.({ bank: preset.bank, preset: preset.preset, index: index + 1, total });

@@ -53,7 +53,7 @@ const HELP = {
   inputSplit:
     "In simple presets, splits the input tip to left and right at the start and ignores the input ring. Advanced presets use each input as you wire it.",
   loopBypassPanel:
-    "Morningstar does not document this setting. It is the unit’s own global On/Off; this desk only reads and writes it.",
+    "On: the pedal keeps one live bypass state across presets and ignores the bypass saved in advanced presets. Off: each advanced preset loads its own. A preset whose saved bypass also turns off Input and Output is silent when this is Off; changing a loop’s saved bypass in this desk and saving fixes that preset.",
   name: "Full name of the jack, up to 16 characters. Shown in this desk and the Morningstar editor.",
   screen: "Two characters shown on the ML10X screen while the current preset is a simple preset.",
   send: "Name for the loop’s send jack (to the pedal input), up to 16 characters.",

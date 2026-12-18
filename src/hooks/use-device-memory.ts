@@ -418,18 +418,26 @@ export function useDeviceMemory() {
     presetNumber: number,
     connections: readonly Connection[],
     name: string,
+    bypass?: number,
   ) => {
     const session = sessionRef.current;
     const current = session?.memory;
     if (!session || !current || busy.current || current.packets === 0) return "unavailable" as const;
     busy.current = true;
     try {
-      const result = await session.savePreset(bank, presetNumber, connections, name);
+      const result = await session.savePreset(bank, presetNumber, connections, name, { bypass });
       if (result === "busy" || result === "cancelled") return "unavailable" as const;
       return result;
     } finally {
       busy.current = false;
     }
+  }, []);
+
+  /** Live engage or bypass of one loop. Nothing is stored in the preset. */
+  const sendLoopBypass = useCallback((group: number, bypassed: boolean) => {
+    const session = sessionRef.current;
+    if (!session || busy.current || session.memory.packets === 0) return false;
+    return session.sendLoopBypass(group, bypassed);
   }, []);
 
   const capturePedal = useCallback(async (onProgress?: (progress: PedalTransferProgress) => void) => {
@@ -477,6 +485,7 @@ export function useDeviceMemory() {
     loadBank,
     saveConnectorNames,
     savePreset,
+    sendLoopBypass,
     capturePedal,
     restorePedal,
     cancelPedalTransfer,

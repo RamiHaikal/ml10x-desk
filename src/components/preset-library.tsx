@@ -23,6 +23,7 @@ import {
   withoutConnection,
   type Connection,
   type PresetMemory,
+  savedLoopBypass,
 } from "@/lib/ml10x-memory";
 import { boardLayoutEpoch, subscribeBoardLayouts } from "@/lib/board-layout-store";
 import { archivePresetRevision } from "@/lib/preset-revision-store";
@@ -312,12 +313,17 @@ function PresetConnections({
   const [draft, setDraft] = useState<Connection[]>(loaded);
   const [baseName, setBaseName] = useState(loadedName);
   const [draftName, setDraftName] = useState(loadedName);
+  const loadedBypass = savedLoopBypass(openPreset);
+  const [baseBypass, setBaseBypass] = useState(loadedBypass);
+  const [draftBypass, setDraftBypass] = useState(loadedBypass);
+  const bypassFollowsPedal = draftBypass === baseBypass;
   const wiresFollowPedal = connectionKey(draft) === baseKey;
   const nameFollowsPedal = draftName === baseName;
   if (
     seenIdentity !== identity ||
     (baseKey !== loadedKey && wiresFollowPedal) ||
-    (baseName !== loadedName && nameFollowsPedal)
+    (baseName !== loadedName && nameFollowsPedal) ||
+    (baseBypass !== loadedBypass && bypassFollowsPedal)
   ) {
     const switched = seenIdentity !== identity;
     if (switched) {
@@ -328,6 +334,10 @@ function PresetConnections({
     if (switched || wiresFollowPedal) {
       setBaseKey(loadedKey);
       setDraft(loaded);
+    }
+    if (switched || bypassFollowsPedal) {
+      setBaseBypass(loadedBypass);
+      setDraftBypass(loadedBypass);
     }
     if (switched || nameFollowsPedal) {
       setBaseName(loadedName);
@@ -345,7 +355,10 @@ function PresetConnections({
   const preset = openPreset;
   const line = preset ? presetLine(preset) : null;
   const nameDirty = cleanPresetName(draftName) !== cleanPresetName(loadedName);
-  const dirty = preset?.hasBody === true && (!sameConnections(draft, loaded) || nameDirty);
+  // Simple presets keep bypass on each link, so the mask only applies once the save is advanced.
+  const savesAdvanced = preset?.advanced === true || presetNeedsAdvanced(draft);
+  const bypassDirty = savesAdvanced && draftBypass !== loadedBypass;
+  const dirty = preset?.hasBody === true && (!sameConnections(draft, loaded) || nameDirty || bypassDirty);
   const showFocusDetail = focus.phase === "loading" || focus.phase === "error";
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
@@ -398,9 +411,12 @@ function PresetConnections({
                 setSaving(true);
                 setStatus(null);
                 const writtenName = cleanPresetName(draftName);
-                void memoryRead.savePreset(bank, presetNumber, draft, writtenName).then((result) => {
+                // A preset turning advanced still has the pedal's default mask, which is everything off.
+                const bypassToWrite =
+                  savesAdvanced && (bypassDirty || preset?.advanced !== true) ? draftBypass : undefined;
+                void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite).then((result) => {
                   setSaving(false);
-                  if (result === "saved" || result === "name-rejected") {
+                  if (result === "saved" || result === "name-rejected" || result === "bypass-rejected") {
                     setSavedEpoch((epoch) => epoch + 1);
                     if (result === "saved") {
                       setBaseName(writtenName);
@@ -419,6 +435,8 @@ function PresetConnections({
                       ? "Saved this preset on the pedal."
                       : result === "unavailable"
                         ? "Connect the pedal to store this preset on it."
+                        : result === "bypass-rejected"
+                          ? "Saved the connections. The pedal kept its previous bypass."
                         : result === "name-rejected"
                           ? "Saved the connections. The pedal kept the previous name."
                           : "The pedal still has the previous connections.",
@@ -457,6 +475,13 @@ function PresetConnections({
           connections={draft}
           connectors={memory.connectors}
           inputSplit={memory.inputSplit === true}
+          bypass={savesAdvanced ? draftBypass : null}
+          bypassPanelOn={memory.loopBypassPersistent === true}
+          onBypass={(mask) => {
+            setDraftBypass(mask);
+            setStatus(null);
+          }}
+          onLiveBypass={memoryRead.sendLoopBypass}
           saving={saving}
           savedEpoch={savedEpoch}
           revisionApply={revisionApply}

@@ -206,6 +206,30 @@ export function bypassToBytes(value: number): MatrixRow {
   return [value & 0x7f, (value >> 7) & 0x7f, (value >> 14) & 0x7f];
 }
 
+/** A loop jack: A–E tip (4–8) or ring (9–13). */
+export function isLoopGroup(group: number) {
+  return group >= 4 && group <= 13;
+}
+
+/**
+ * Field 19 as the desk edits it: bit N is jack N, and a set bit is off. The
+ * pedal also has bits for the Input and Output jacks, which silence the preset
+ * when set. The desk has no control for those, so it reads loops only and
+ * writes every other bit as on.
+ */
+export const LOOP_BYPASS_MASK = 0x3ff0;
+
+/** The loops a preset has saved as bypassed. Simple presets keep theirs on each link. */
+export function savedLoopBypass(preset: Pick<PresetMemory, "advanced" | "bypass"> | undefined) {
+  if (preset?.advanced !== true) return 0;
+  return (preset.bypass ?? 0) & LOOP_BYPASS_MASK;
+}
+
+export function withLoopBypass(mask: number, group: number, bypassed: boolean) {
+  if (!isLoopGroup(group)) return mask;
+  return bypassed ? mask | (1 << group) : mask & ~(1 << group);
+}
+
 /**
  * Sources named by one dump mask. Bits 0–13 are jack numbers. The destination
  * field is the jack being fed, and 14/15 are the Output trail sums.
@@ -462,6 +486,8 @@ export function buildPreset(preset: PresetMemory) {
     }
     if (preset.tipTrails !== null) addField(payload, 16, [preset.tipTrails & 0x7f]);
     if (preset.ringTrails !== null) addField(payload, 17, [preset.ringTrails & 0x7f]);
+    // Left out, the pedal keeps the mask it already has.
+    if (typeof preset.bypass === "number") addField(payload, 19, bypassToBytes(preset.bypass));
     addField(payload, 32, presetTextBytes(preset.name));
     return buildMessage([6, 2, 127], payload);
   }
