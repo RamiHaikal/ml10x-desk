@@ -102,7 +102,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 ## Build from source
 
-See [docs/development.md](docs/development.md). In short: Node.js 22.5 or later, `npm install`, `npm run dev`, and `npm run dist:setup` for the Windows setup.
+See [docs/development.md](docs/development.md). In short: Node.js 22.5 or later, `npm install`, `npm run dev`, `npm run dist:setup` for the Windows setup, and `npm run dist:mac` on a Mac for the macOS disk image (also built by the release workflow; not yet tested on a Mac).
 
 ## Credits
 

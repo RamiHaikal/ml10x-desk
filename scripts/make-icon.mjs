@@ -1,4 +1,5 @@
-// Renders assets/icon/icon.svg (and icon-small.svg for 16–32 px) into build/icon.png (512) and build/icon.ico
+// Renders assets/icon/icon.svg (and icon-small.svg for 16–32 px) into build/icon.png (512), build/icon-mac.png
+// (1024, turned into the macOS .icns by electron-builder) and build/icon.ico
 // (16–256, PNG entries) for electron-builder. Run: npm run icon
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +16,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const render = (size) => sharp(size <= 32 ? small : source, { density: Math.max(72, (72 * size) / 1024 * 4) }).resize(size, size).png().toBuffer();
 
 await fs.promises.writeFile(path.join(outDir, "icon.png"), await render(512));
+await fs.promises.writeFile(path.join(outDir, "icon-mac.png"), await render(1024));
 
 const sizes = [16, 24, 32, 48, 64, 128, 256];
 const images = await Promise.all(sizes.map(render));
@@ -36,4 +38,4 @@ sizes.forEach((size, i) => {
   entries.push(entry);
 });
 await fs.promises.writeFile(path.join(outDir, "icon.ico"), Buffer.concat([header, ...entries, ...images]));
-console.log(`Wrote build/icon.png and build/icon.ico (${sizes.join(", ")} px).`);
+console.log(`Wrote build/icon.png, build/icon-mac.png and build/icon.ico (${sizes.join(", ")} px).`);

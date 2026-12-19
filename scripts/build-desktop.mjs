@@ -81,7 +81,11 @@ copyTree(path.join(projectRoot, ".next", "static"), path.join(standaloneDest, ".
 
 const nodeDir = path.join(buildRoot, "node");
 fs.mkdirSync(nodeDir, { recursive: true });
-fs.copyFileSync(process.execPath, path.join(nodeDir, "node.exe"));
+// The window starts the server with this binary, so it must match the platform
+// and architecture being packed. Build each macOS architecture on its own runner.
+const nodeName = process.platform === "win32" ? "node.exe" : "node";
+fs.copyFileSync(process.execPath, path.join(nodeDir, nodeName));
+fs.chmodSync(path.join(nodeDir, nodeName), 0o755);
 
 // App settings › About links to this file (served by the desk server).
 const listed = writeThirdPartyNotices({

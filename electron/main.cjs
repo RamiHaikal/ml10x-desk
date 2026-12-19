@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -137,7 +137,7 @@ const SERVER_BOOT =
 
 async function startServer() {
   const root = bundleRoot();
-  const nodeExe = path.join(root, "node", "node.exe");
+  const nodeExe = path.join(root, "node", process.platform === "win32" ? "node.exe" : "node");
   const standalone = path.join(root, "standalone");
   const serverJs = path.join(standalone, "server.js");
   if (!fs.existsSync(serverJs) || !fs.existsSync(nodeExe)) {
@@ -243,7 +243,17 @@ async function mayClose(win) {
   return false;
 }
 
+/**
+ * macOS has one menu bar for the app. Without Edit, Cmd+C, Cmd+V and Cmd+A do
+ * nothing in text fields; without the app menu there is no Cmd+Q.
+ */
+function setMacMenu() {
+  if (process.platform !== "darwin") return;
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]));
+}
+
 async function openDesk() {
+  setMacMenu();
   openServerLog();
   allowMidi();
   let port;
@@ -357,7 +367,9 @@ if (gotLock) {
     app.quit();
   });
 
-  app.on("before-quit", stopServer);
+  // will-quit, not before-quit: Cmd+Q on macOS fires before-quit first, and the
+  // close guard can still keep the window open (and Save needs the server).
+  app.on("will-quit", stopServer);
   app.on("window-all-closed", () => {
     stopServer();
     app.quit();

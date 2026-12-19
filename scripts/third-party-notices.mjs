@@ -88,7 +88,7 @@ export function writeThirdPartyNotices({ standalone, nodeExe, output, projectNod
   ];
 
   const nodeLicence = path.join(path.dirname(nodeExe), "LICENSE");
-  lines.push("=".repeat(72), `Node.js ${process.version} (resources/node/node.exe)`, "=".repeat(72));
+  lines.push("=".repeat(72), `Node.js ${process.version} (resources/node/${process.platform === "win32" ? "node.exe" : "node"})`, "=".repeat(72));
   lines.push(
     fs.existsSync(nodeLicence)
       ? fs.readFileSync(nodeLicence, "utf8").trim()

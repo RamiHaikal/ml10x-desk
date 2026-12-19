@@ -1,8 +1,9 @@
 name: release
 
-# Builds the Windows setup on a clean runner. A pushed tag (v0.9.0-beta, matching
-# package.json) puts the setup on a draft GitHub Release; nothing is published
-# until someone presses Publish. Run it by hand to get the setup as an artifact.
+# Builds the Windows setup and the macOS disk images (Apple silicon and Intel) on
+# clean runners. A pushed tag (v0.9.0-beta, matching package.json) puts them all on
+# a draft GitHub Release; nothing is published until someone presses Publish. Run
+# it by hand to get them as artifacts.
 on:
   push:
     tags: ["v*"]
@@ -74,9 +75,79 @@ jobs:
           path: dist-desktop/ML10X-Desk-Setup-*.exe
           if-no-files-found: error
 
+  mac-dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Each image ships its runner's node binary as the desk server, so each
+          # architecture is built on a runner of that architecture.
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_VERSION: "22.23.2"
+      # Not signed with a Developer ID: electron-builder signs ad hoc ("identity": "-").
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the disk image
+        run: npm run dist:mac
+
+      - name: Check the package
+        run: |
+          app=$(find dist-desktop -maxdepth 2 -name 'ML10X Desk.app' -type d | head -n 1)
+          test -n "$app"
+          resources="$app/Contents/Resources"
+          leaks=$(find "$resources" \( -iname '*.sqlite*' -o -path '*/standalone/dist-desktop*' -o -path '*/standalone/desktop-build*' -o -path '*/standalone/data/*' \) | head -n 5)
+          if [ -n "$leaks" ]; then
+            echo "The package contains files it must not ship:" >&2
+            echo "$leaks" >&2
+            exit 1
+          fi
+          test -x "$resources/node/node"
+          test -f "$resources/standalone/server.js"
+          test -d "$resources/standalone/node_modules/next"
+          file "$resources/node/node" | grep -q "${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}"
+          "$resources/node/node" -e "require('node:sqlite')"
+          codesign --verify --deep --strict "$app"
+          ls -l dist-desktop/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml10x-desk-mac-${{ matrix.arch }}
+          path: dist-desktop/ML10X-Desk-*-mac-*.dmg
+          if-no-files-found: error
+
+  draft-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows-setup, mac-dmg]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
       - name: Draft release
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -90,4 +161,4 @@ jobs:
           fi
           # A version such as 0.9.0-beta is marked as a pre-release.
           case "$version" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" dist-desktop/ML10X-Desk-Setup-*.exe "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" release-files/* "${args[@]}"
