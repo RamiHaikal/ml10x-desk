@@ -766,13 +766,17 @@ function ensurePreset(memory: DeviceMemory, bank: number, preset: number) {
 
 function rememberConnections(preset: PresetMemory, fields: SysexField[], advanced: boolean) {
   const connections: Connection[] = [];
+  const fed = new Set<string>();
   for (const field of fields) {
     if (field.id < 0 || field.id > 15) continue;
     if (advanced) {
+      // Right after a Save the pedal repeats a field while its list grows: 8[9], 8[9 10], 8[9 10 11].
       // Field id is the jack being fed. Output trail/sum uses 14 (tip) / 15 (ring).
       for (const source of field.data) {
         const connection = connectionFromAdvancedField(field.id, source);
-        if (connection) connections.push(connection);
+        if (!connection || fed.has(`${field.id}:${source}`)) continue;
+        fed.add(`${field.id}:${source}`);
+        connections.push(connection);
       }
       continue;
     }

@@ -15,14 +15,19 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  amendBoardEntry,
   createBoardHistory,
+  endNameEdit,
   pushBoardEdit,
+  pushNameEdit,
+  rememberBoardHistory,
   sameBoardConnections,
   sameBoardSnapshot,
   type BoardHistory,
 } from "@/lib/board-history";
 import {
   historyPlan,
+  openBoardHistory,
   orderedBench,
   placeBoard,
   randomizedBoard,
@@ -228,8 +233,12 @@ function pointInElement(clientX: number, clientY: number, element: Element | nul
 }
 
 export function ConnectionBoard({
+  historyKey,
   bank,
   preset,
+  name,
+  onName,
+  nameEdit = null,
   connections,
   connectors,
   onAdd,
@@ -248,8 +257,14 @@ export function ConnectionBoard({
   savedEpoch = 0,
   revisionApply = null,
 }: {
+  /** Pedal, bank, and preset: which undo history this board carries on. */
+  historyKey: string;
   bank: number;
   preset: number;
+  name: string;
+  onName: (name: string) => void;
+  /** The latest name the person typed, so Undo can tell it from a name the pedal sent. */
+  nameEdit?: { token: number; name: string } | null;
   connections: readonly Connection[];
   connectors: ConnectorMemory[];
   onAdd?: (connection: Connection) => boolean;
@@ -270,8 +285,8 @@ export function ConnectionBoard({
   inputSplit?: boolean;
   saving?: boolean;
   savedEpoch?: number;
-  /** Put this wiring on the board as one undoable edit. Cards stay where they are. */
-  revisionApply?: { token: number; connections: Connection[] } | null;
+  /** Put this wiring, name, and bypass on the board as one undoable edit. Cards stay where they are. */
+  revisionApply?: { token: number; connections: Connection[]; name: string; bypass?: number } | null;
 }) {
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
   const layoutEpoch = useSyncExternalStore(subscribeBoardLayouts, boardLayoutEpoch, () => 0);
@@ -282,6 +297,8 @@ export function ConnectionBoard({
   );
   const bypassRef = useRef(bypass ?? 0);
   bypassRef.current = bypass ?? 0;
+  const nameRef = useRef(name);
+  nameRef.current = name;
   const markerId = useId().replace(/:/g, "");
   const stageRef = useRef<HTMLDivElement>(null);
   const benchRef = useRef<HTMLElement | null>(null);
@@ -303,7 +320,7 @@ export function ConnectionBoard({
   const wirePress = useRef<number | null>(null);
   const overBench = useRef(false);
   const [benchHot, setBenchHot] = useState(false);
-  const identity = `${bank}.${preset}.${linkKey}`;
+  const identity = `${historyKey}.${linkKey}`;
   const signature = `${identity}.${connections.map((connection) => `${connection.from}:${connection.to}`).join(",")}`;
   const initial = placedState(bank, preset, connections, nodes);
   const [applied, setApplied] = useState(signature);
@@ -311,12 +328,17 @@ export function ConnectionBoard({
   const [positions, setPositions] = useState<Record<number, Point>>(() => initial.positions);
   const [benched, setBenched] = useState<number[]>(() => initial.benched);
   const [history, setHistory] = useState<BoardHistory>(() =>
-    createBoardHistory({
-      connections,
-      positions: initial.positions,
-      benched: initial.benched,
-      bypass: bypassRef.current,
-    }),
+    openBoardHistory(
+      historyKey,
+      {
+        connections,
+        positions: initial.positions,
+        benched: initial.benched,
+        bypass: bypassRef.current,
+        name,
+      },
+      nodes,
+    ),
   );
   const [ports, setPorts] = useState<Record<string, Point>>({});
   const [selection, setSelection] = useState<number[]>([]);
@@ -343,6 +365,8 @@ export function ConnectionBoard({
   historyRef.current = history;
   const connectionEdit = useRef(false);
   const skipConnectionRecord = useRef(false);
+  const recordedConnections = useRef(connections);
+  const appliedNameRef = useRef(nameEdit?.token ?? 0);
   const holdLayout = useRef<{ positions: Record<number, Point>; benched: number[] } | null>(null);
   const wasSaving = useRef(false);
   const saveAnchorRef = useRef<string | null>(null);
@@ -350,6 +374,10 @@ export function ConnectionBoard({
   const appliedRevisionRef = useRef(0);
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
+  const onNameRef = useRef(onName);
+  onNameRef.current = onName;
+  const onBypassRef = useRef(onBypass);
+  onBypassRef.current = onBypass;
   const undoRef = useRef(() => {});
   const redoRef = useRef(() => {});
   const tightenSignature = useRef<string | null>(null);
@@ -369,12 +397,17 @@ export function ConnectionBoard({
     setPositions(next.positions);
     setBenched(next.benched);
     setHistory(
-      createBoardHistory({
-        connections,
-        positions: next.positions,
-        benched: next.benched,
-        bypass: bypassRef.current,
-      }),
+      openBoardHistory(
+        historyKey,
+        {
+          connections,
+          positions: next.positions,
+          benched: next.benched,
+          bypass: bypassRef.current,
+          name,
+        },
+        nodes,
+      ),
     );
     setSelection([]);
     setSelectedWire(null);
@@ -382,7 +415,8 @@ export function ConnectionBoard({
     setBenchLift(null);
     connectionEdit.current = false;
     holdLayout.current = null;
-    skipConnectionRecord.current = true;
+    // Only when new wiring came with it: otherwise the flag would swallow the next edit.
+    skipConnectionRecord.current = recordedConnections.current !== connections;
     tightenSignature.current = null;
   } else if (applied !== signature) {
     const held = holdLayout.current;
@@ -420,6 +454,7 @@ export function ConnectionBoard({
         positions: next.positions,
         benched: next.benched,
         bypass: bypassRef.current,
+        name: nameRef.current,
       };
       if (sameBoardSnapshot(current.entries[0], snapshot)) return;
       setHistory(createBoardHistory(snapshot));
@@ -442,6 +477,7 @@ export function ConnectionBoard({
       positions: next.positions,
       benched: next.benched,
       bypass: bypassRef.current,
+      name: nameRef.current,
     };
     setHistory(createBoardHistory(snapshot));
     setPositions(next.positions);
@@ -449,6 +485,7 @@ export function ConnectionBoard({
   }, [layoutEpoch, bank, preset]);
 
   useEffect(() => {
+    recordedConnections.current = connections;
     if (skipConnectionRecord.current) {
       skipConnectionRecord.current = false;
       connectionEdit.current = false;
@@ -475,9 +512,29 @@ export function ConnectionBoard({
         positions: positionsRef.current,
         benched: benchedRef.current,
         bypass: bypassRef.current,
+        name: nameRef.current,
       });
     });
   }, [connections]);
+
+  useEffect(() => {
+    if (!nameEdit || nameEdit.token === appliedNameRef.current) return;
+    appliedNameRef.current = nameEdit.token;
+    const nextHistory = pushNameEdit(historyRef.current, nameEdit.name);
+    historyRef.current = nextHistory;
+    setHistory(nextHistory);
+  }, [nameEdit]);
+
+  // A name that was not typed (read back from the pedal, or trimmed by a Save) is not a step.
+  useEffect(() => {
+    setHistory((current) =>
+      current.entries[current.index]?.name === name ? current : amendBoardEntry(current, { name }),
+    );
+  }, [name]);
+
+  useEffect(() => {
+    rememberBoardHistory(historyKey, history);
+  }, [historyKey, history]);
 
   useEffect(() => {
     setHistory((current) => {
@@ -493,6 +550,7 @@ export function ConnectionBoard({
   useEffect(() => {
     if (appliedSaveRef.current === savedEpoch) return;
     appliedSaveRef.current = savedEpoch;
+    setHistory(endNameEdit);
     const mark = saveAnchorRef.current;
     saveAnchorRef.current = null;
     if (mark !== identity) return;
@@ -530,14 +588,18 @@ export function ConnectionBoard({
       request.connections,
       nodesRef.current,
     );
-    if (!plan) return;
     const nextHistory = pushBoardEdit(historyRef.current, {
-      connections: plan.connections,
-      positions: plan.positions,
-      benched: [...plan.benched],
+      connections: plan?.connections ?? connectionsRef.current,
+      positions: plan?.positions ?? positionsRef.current,
+      benched: [...(plan?.benched ?? benchedRef.current)],
+      name: request.name,
+      bypass: request.bypass,
     });
     historyRef.current = nextHistory;
     setHistory(nextHistory);
+    if (request.name !== nameRef.current) onNameRef.current(request.name);
+    if (request.bypass !== undefined && request.bypass !== bypassRef.current) onBypassRef.current?.(request.bypass);
+    if (!plan) return;
     setPositions(plan.positions);
     setBenched([...plan.benched]);
     holdLayout.current = plan.holdLayout;
@@ -569,8 +631,11 @@ export function ConnectionBoard({
       const target = event.target;
       if (target instanceof HTMLElement) {
         const tag = target.tagName;
-        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+        const field = !target.matches("[data-preset-name]");
+        if (field && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable)) return;
       }
+      // Every tab stays mounted. Undo must not change a board nobody can see.
+      if (!stageRef.current || stageRef.current.getClientRects().length === 0) return;
       if (event.key === "Escape") {
         setSelectedWire(null);
         setSelection([]);
@@ -684,6 +749,7 @@ export function ConnectionBoard({
   }
 
   function applyHistory(index: number) {
+    if (saving) return;
     const plan = historyPlan(historyRef.current, index, connectionsRef.current);
     if (!plan) return;
     historyRef.current = plan.history;
@@ -695,6 +761,7 @@ export function ConnectionBoard({
     if (plan.snapshot.bypass !== undefined && plan.snapshot.bypass !== bypassRef.current) {
       onBypass?.(plan.snapshot.bypass);
     }
+    if (plan.snapshot.name !== undefined && plan.snapshot.name !== nameRef.current) onName(plan.snapshot.name);
     setHistory(plan.history);
     setPositions(plan.snapshot.positions);
     setBenched([...plan.snapshot.benched]);
@@ -1442,7 +1509,7 @@ export function ConnectionBoard({
             data-undo=""
             aria-keyshortcuts="Control+Z Meta+Z"
             title="Ctrl+Z"
-            disabled={history.index <= 0}
+            disabled={saving || history.index <= 0}
             onClick={undo}
           >
             <Undo2 />
@@ -1455,7 +1522,7 @@ export function ConnectionBoard({
             data-redo=""
             aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
             title="Ctrl+Y"
-            disabled={history.index >= history.entries.length - 1}
+            disabled={saving || history.index >= history.entries.length - 1}
             onClick={redo}
           >
             <Redo2 />

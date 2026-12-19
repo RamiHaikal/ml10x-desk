@@ -7,6 +7,9 @@
 
 import type { BoardLayout } from "./board-layout.ts";
 import {
+  amendBoardEntry,
+  createBoardHistory,
+  recallBoardHistory,
   sameBoardConnections,
   sameBoardSnapshot,
   type BoardHistory,
@@ -134,6 +137,25 @@ export function revisionPlan(
       benched: [...placed.benched],
     },
   };
+}
+
+/**
+ * The history a preset opens with: its earlier steps when they still lead to this
+ * board, or a fresh one. Steps are refitted to the cards there are now, because a
+ * stereo link made or removed since then changes which cards exist.
+ */
+export function openBoardHistory(key: string, now: BoardSnapshot, nodes: readonly BoardNode[]): BoardHistory {
+  const kept = recallBoardHistory(key, now);
+  if (!kept) return createBoardHistory(now);
+  const entries = kept.entries.map((entry) => ({
+    ...entry,
+    ...placeBoard(entry.connections, nodes, {
+      positions: entry.positions,
+      benched: [...entry.benched],
+      revision: 0,
+    }),
+  }));
+  return amendBoardEntry({ entries, index: kept.index }, now);
 }
 
 /** What Undo/Redo puts back, and whether the parent has to hear about new wiring. */

@@ -5,6 +5,7 @@ import {
   type BoardLayout,
   type BoardPoint,
 } from "./board-layout.ts";
+import { forgetBoardHistories } from "./board-history.ts";
 
 const EMPTY_LAYOUT: BoardLayout = { positions: {}, benched: null, revision: 0 };
 
@@ -175,6 +176,7 @@ export function clearBoardLayoutStorage() {
 /** Replace the cached arrangements with a restored backup and tell the open board. */
 export function installRestoredLayouts(layouts: readonly { bank: number; preset: number; layout: BoardLayout }[]) {
   clearBoardLayoutStorage();
+  forgetBoardHistories();
   for (const row of layouts) adopt(row.bank, row.preset, row.layout);
   layoutsChanged();
 }

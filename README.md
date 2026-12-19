@@ -69,7 +69,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 - A **connection board** for each preset. Drag from a card's right-hand dot to another card to add a cable, drag a cable's end to move it, or click a cable to trace it from source to destination.
 - Splits and merges, stereo loops, and both output feeds (main and trail).
 - **Arrange by signal path**, **Randomize all** or **Randomize selected**, and **Clear connections**. The desk never makes a feedback loop.
-- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) for every board edit in a visit.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) for board edits and preset names. Each preset keeps its own steps until you close the app.
 - **Earlier saves**: the last 20 versions of each preset you saved, kept on your computer, ready to put back on the board.
 - Rename a preset (up to 12 characters). Save writes it to the pedal and reads it back to confirm.
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   historyPlan,
+  openBoardHistory,
   orderedBench,
   placeBoard,
   randomizedBoard,
@@ -9,7 +10,7 @@ import {
   saveRestorePlan,
   wireSignature,
 } from "./board-session.ts";
-import { createBoardHistory, pushBoardEdit } from "./board-history.ts";
+import { createBoardHistory, pushBoardEdit, rememberBoardHistory } from "./board-history.ts";
 import type { BoardLayout } from "./board-layout.ts";
 import type { Connection } from "./ml10x-memory.ts";
 
@@ -209,5 +210,26 @@ describe("randomized board", () => {
     const next = randomizedBoard([], NODES, () => 0.5, false);
     assert.equal(wireSignature(next.connections), wireSignature(next.connections));
     assert.ok(next.connections.length > 0);
+  });
+});
+
+describe("openBoardHistory", () => {
+  it("refits earlier steps when a stereo link has split a card since", () => {
+    const apart = NODES;
+    const now = { connections: wired, positions: screen.positions, benched: [5], name: "A", bypass: 0 };
+    const history = pushBoardEdit(createBoardHistory({ ...now, connections: [], benched: [] }), now);
+    rememberBoardHistory("split", history);
+    const opened = openBoardHistory("split", now, apart);
+    assert.equal(opened.index, 1);
+    for (const node of apart) {
+      const step = opened.entries[0];
+      assert.ok(step.positions[node.tipGroup] || step.benched.includes(node.tipGroup), `card ${node.tipGroup}`);
+    }
+    assert.deepEqual(opened.entries[1].positions, now.positions);
+  });
+
+  it("starts fresh for a preset that was not open before", () => {
+    const opened = openBoardHistory("new", { ...screen, name: "A" }, NODES);
+    assert.equal(opened.entries.length, 1);
   });
 });

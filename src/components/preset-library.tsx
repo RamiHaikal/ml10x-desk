@@ -324,7 +324,13 @@ function PresetConnections({
     seenLayouts.current = restoredLayouts;
     setRevisionRefresh((tick) => tick + 1);
   }, [restoredLayouts]);
-  const [revisionApply, setRevisionApply] = useState<{ token: number; connections: Connection[] } | null>(null);
+  const [revisionApply, setRevisionApply] = useState<{
+    token: number;
+    connections: Connection[];
+    name: string;
+    bypass?: number;
+  } | null>(null);
+  const [nameEdit, setNameEdit] = useState<{ token: number; name: string } | null>(null);
   const revisionToken = useRef(0);
   const openPreset = focus
     ? memory.presets.find((item) => item.bank === focus.bank && item.preset === focus.preset)
@@ -336,6 +342,10 @@ function PresetConnections({
   const slot = focus ? `${uuid}.${focus.bank}.${focus.preset}` : "";
   // An unsaved edit comes back once there is stored wiring to compare it with.
   const identity = bodyReady ? `${slot}.ready` : slot;
+  const slotRef = useRef(slot);
+  useEffect(() => {
+    slotRef.current = slot;
+  });
   const loadedKey = connectionKey(loaded);
   const [seenIdentity, setSeenIdentity] = useState(identity);
   const [baseKey, setBaseKey] = useState(loadedKey);
@@ -350,9 +360,9 @@ function PresetConnections({
   const nameFollowsPedal = draftName === baseName;
   if (
     seenIdentity !== identity ||
-    (baseKey !== loadedKey && wiresFollowPedal) ||
-    (baseName !== loadedName && nameFollowsPedal) ||
-    (baseBypass !== loadedBypass && bypassFollowsPedal)
+    baseKey !== loadedKey ||
+    baseName !== loadedName ||
+    baseBypass !== loadedBypass
   ) {
     const switched = seenIdentity !== identity;
     const kept =
@@ -362,18 +372,14 @@ function PresetConnections({
       setStatus(null);
       setRevisionApply(null);
     }
-    if (switched || wiresFollowPedal) {
-      setBaseKey(loadedKey);
-      setDraft(kept?.connections ?? loaded);
-    }
-    if (switched || bypassFollowsPedal) {
-      setBaseBypass(loadedBypass);
-      setDraftBypass(kept?.bypass ?? loadedBypass);
-    }
-    if (switched || nameFollowsPedal) {
-      setBaseName(loadedName);
-      setDraftName(kept?.name ?? loadedName);
-    }
+    // The base is always the last stored version seen. Left behind after a Save, it
+    // made an Undo back to the old wiring look untouched, and the saved one replaced it.
+    setBaseKey(loadedKey);
+    setBaseBypass(loadedBypass);
+    setBaseName(loadedName);
+    if (switched || wiresFollowPedal) setDraft(kept?.connections ?? loaded);
+    if (switched || bypassFollowsPedal) setDraftBypass(kept?.bypass ?? loadedBypass);
+    if (switched || nameFollowsPedal) setDraftName(kept?.name ?? loadedName);
   }
 
   const nameDirty = cleanPresetName(draftName) !== cleanPresetName(loadedName);
@@ -428,7 +434,9 @@ function PresetConnections({
                 disabled={saving}
                 className="h-11 font-heading text-xl md:text-xl"
                 onChange={(event) => {
-                  setDraftName(presetNameInput(event.target.value));
+                  const typed = presetNameInput(event.target.value);
+                  setDraftName(typed);
+                  setNameEdit((current) => ({ token: (current?.token ?? 0) + 1, name: typed }));
                   clearStatus();
                 }}
               />
@@ -453,9 +461,12 @@ function PresetConnections({
                 const writtenName = cleanPresetName(draftName);
                 void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite(preset, draft, draftBypass)).then((result) => {
                   setSaving(false);
+                  // Another preset may have been opened while this one was being written.
+                  const stillOpen = slotRef.current === slot;
                   if (result === "saved" || result === "name-rejected" || result === "bypass-rejected") {
                     setSavedEpoch((epoch) => epoch + 1);
-                    if (result === "saved") {
+                    if (result === "saved" && !stillOpen) dropPresetDraft({ uuid, bank, preset: presetNumber });
+                    if (result === "saved" && stillOpen) {
                       setBaseName(writtenName);
                       setDraftName(writtenName);
                     }
@@ -477,9 +488,10 @@ function PresetConnections({
                           : result === "name-rejected"
                             ? "Saved the connections, but the pedal kept the previous name."
                             : "Not saved. The pedal still has the previous connections.";
+                  if (!failure && !stillOpen) return;
                   setStatus(
                     failure
-                      ? { tone: "error", text: failure, keep: true }
+                      ? { tone: "error", text: stillOpen ? failure : `Preset ${presetNumber}: ${failure}`, keep: true }
                       : { tone: "info", text: "Saved to the pedal." },
                   );
                 });
@@ -496,9 +508,7 @@ function PresetConnections({
               disabled={!dirty || saving}
               onClick={() => {
                 revisionToken.current += 1;
-                setRevisionApply({ token: revisionToken.current, connections: loaded });
-                setDraftName(loadedName);
-                setDraftBypass(loadedBypass);
+                setRevisionApply({ token: revisionToken.current, connections: loaded, name: loadedName, bypass: loadedBypass });
                 setStatus(null);
               }}
             >
@@ -512,8 +522,7 @@ function PresetConnections({
                 refreshKey={revisionRefresh}
                 onRestore={(revision) => {
                   revisionToken.current += 1;
-                  setRevisionApply({ token: revisionToken.current, connections: revision.connections });
-                  setDraftName(revision.name);
+                  setRevisionApply({ token: revisionToken.current, connections: revision.connections, name: revision.name });
                   setStatus(null);
                 }}
               />
@@ -525,8 +534,15 @@ function PresetConnections({
       </div>
       {preset?.hasBody ? (
         <ConnectionBoard
+          historyKey={slot}
           bank={focus.bank}
           preset={focus.preset}
+          name={draftName}
+          onName={(next) => {
+            setDraftName(next);
+            clearStatus();
+          }}
+          nameEdit={nameEdit}
           connections={draft}
           connectors={memory.connectors}
           inputSplit={memory.inputSplit === true}

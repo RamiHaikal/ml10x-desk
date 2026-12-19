@@ -1,4 +1,4 @@
-import type { Connection } from "@/lib/ml10x-memory";
+import { sameConnectionSet, type Connection } from "./ml10x-memory.ts";
 
 export type BoardPoint = { x: number; y: number };
 
@@ -10,11 +10,18 @@ export type BoardSnapshot = {
   benched: number[];
   /** Loops saved as bypassed. An edit that leaves it out keeps the previous one. */
   bypass?: number;
+  /** The preset name. An edit that leaves it out keeps the previous one. */
+  name?: string;
+  /** Still being typed: the next keystroke changes this entry instead of adding one. */
+  typing?: true;
 };
 
+/** Enough for a long session on one preset. The oldest edits fall off first. */
+export const BOARD_HISTORY_LIMIT = 200;
+
 /**
- * Linear history for one visit to a preset.
- * Index 0 is the board when the preset was opened.
+ * Linear history for one preset, kept until the window closes.
+ * Index 0 is the board when the preset was first opened.
  * Entries after the index are edits that can still be redone.
  * A Save leaves this stack in place, so Undo can walk back past it.
  */
@@ -50,6 +57,7 @@ export function cloneBoardSnapshot(snapshot: BoardSnapshot): BoardSnapshot {
     benched: [...snapshot.benched],
   };
   if (snapshot.bypass !== undefined) next.bypass = snapshot.bypass;
+  if (snapshot.name !== undefined) next.name = snapshot.name;
   return next;
 }
 
@@ -80,6 +88,7 @@ function samePositions(left: Readonly<Record<number, BoardPoint>>, right: Readon
 export function sameBoardSnapshot(left: BoardSnapshot, right: BoardSnapshot) {
   if (!sameBoardConnections(left.connections, right.connections)) return false;
   if (left.bypass !== undefined && right.bypass !== undefined && left.bypass !== right.bypass) return false;
+  if (left.name !== undefined && right.name !== undefined && left.name !== right.name) return false;
   if (left.benched.length !== right.benched.length) return false;
   if (left.benched.some((group, index) => group !== right.benched[index])) return false;
   return samePositions(left.positions, right.positions);
@@ -94,6 +103,66 @@ export function pushBoardEdit(history: BoardHistory, snapshot: BoardSnapshot): B
   const current = history.entries[history.index];
   if (current && sameBoardSnapshot(current, snapshot)) return history;
   const entries = history.entries.slice(0, history.index + 1);
-  entries.push(cloneBoardSnapshot({ ...snapshot, bypass: snapshot.bypass ?? current?.bypass }));
-  return { entries, index: entries.length - 1 };
+  entries.push(
+    cloneBoardSnapshot({
+      ...snapshot,
+      bypass: snapshot.bypass ?? current?.bypass,
+      name: snapshot.name ?? current?.name,
+    }),
+  );
+  const kept = entries.slice(-BOARD_HISTORY_LIMIT);
+  return { entries: kept, index: kept.length - 1 };
+}
+
+/** Correct the current entry without adding a step, for changes that are not edits. */
+export function amendBoardEntry(history: BoardHistory, change: Partial<BoardSnapshot>): BoardHistory {
+  const entries = history.entries.slice();
+  entries[history.index] = { ...entries[history.index], ...change };
+  return { entries, index: history.index };
+}
+
+/** Typing a name is one step, however many keys it took. */
+export function pushNameEdit(history: BoardHistory, name: string): BoardHistory {
+  const current = history.entries[history.index];
+  if (!current || current.name === name) return history;
+  const newest = history.index === history.entries.length - 1;
+  if (!current.typing || !newest) {
+    const next = pushBoardEdit(history, { ...current, name });
+    return amendBoardEntry(next, { typing: true });
+  }
+  const before = history.entries[history.index - 1];
+  if (before && before.name === name) {
+    return { entries: history.entries.slice(0, -1), index: history.index - 1 };
+  }
+  return amendBoardEntry(history, { name });
+}
+
+/** After a Save or on coming back, more typing is a new step. */
+export function endNameEdit(history: BoardHistory): BoardHistory {
+  return history.entries[history.index]?.typing ? amendBoardEntry(history, { typing: undefined }) : history;
+}
+
+const visited = new Map<string, BoardHistory>();
+
+/** Keep a preset's history while another preset is open or the pedal is disconnected. */
+export function rememberBoardHistory(key: string, history: BoardHistory) {
+  visited.set(key, history);
+}
+
+/**
+ * The history to carry on with, when it still ends at what is on the board now.
+ * Anything else means the preset changed elsewhere, and old steps would mislead.
+ */
+export function recallBoardHistory(key: string, now: BoardSnapshot): BoardHistory | undefined {
+  const history = visited.get(key);
+  const current = history?.entries[history.index];
+  if (!history || !current) return undefined;
+  if (!sameConnectionSet(current.connections, now.connections)) return undefined;
+  if ((current.bypass ?? 0) !== (now.bypass ?? 0) || current.name !== now.name) return undefined;
+  return endNameEdit(history);
+}
+
+/** A restored backup replaced the arrangements these steps point at. */
+export function forgetBoardHistories() {
+  visited.clear();
 }

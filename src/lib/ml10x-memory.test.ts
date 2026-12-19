@@ -11,6 +11,7 @@ import {
   withConnectorSpillover,
   buildPreset,
   buildRequest,
+  sameConnectionSet,
   bypassToWrite,
   takeSysexFrames,
   channelLabel,
@@ -580,5 +581,28 @@ describe("bypassToWrite", () => {
   it("is always sent when a simple preset turns advanced, and never for a simple save", () => {
     assert.equal(bypassToWrite({ advanced: false, bypass: null }, split, 0), 0);
     assert.equal(bypassToWrite({ advanced: false, bypass: null }, split.slice(0, 1), 1 << 4), undefined);
+  });
+});
+
+describe("the reply after a Save", () => {
+  it("counts a source once when the pedal repeats a field as its list grows", () => {
+    const fields = [
+      { id: 8, data: [9] },
+      { id: 8, data: [9, 10] },
+      { id: 8, data: [9, 10, 11] },
+      { id: 14, data: [8] },
+      { id: 20, data: [127] },
+    ];
+    const memory = remember(emptyMemory(), { model: 7, functions: [6, 0, 126, 0, 127, 0, 0, 0], fields, continued: false });
+    const stored = memory.presets.find((item) => item.preset === 126);
+    assert.ok(stored);
+    assert.ok(
+      sameConnectionSet(stored.connections, [
+        { from: 9, to: 8, engaged: true },
+        { from: 10, to: 8, engaged: true },
+        { from: 11, to: 8, engaged: true },
+        { from: 8, to: 2, engaged: true, sumSlot: 1 },
+      ]),
+    );
   });
 });
