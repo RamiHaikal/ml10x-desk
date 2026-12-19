@@ -170,6 +170,50 @@ function attachNavigation(win, port) {
   });
 }
 
+/** True when closing loses nothing, or the person decided. A page that does not answer may close. */
+async function mayClose(win) {
+  const state = await Promise.race([
+    win.webContents.executeJavaScript("window.ml10xDeskCloseState ? window.ml10xDeskCloseState() : null", true),
+    new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+  ]).catch(() => null);
+  if (!state || win.isDestroyed()) return true;
+  const ask = async (options) => {
+    if (win.isMinimized()) win.restore();
+    const { response } = await dialog.showMessageBox(win, {
+      type: "warning",
+      title: DESKTOP_NAME,
+      noLink: true,
+      ...options,
+    });
+    return response;
+  };
+  if (state.restoring) {
+    const response = await ask({
+      message: "A restore is still running",
+      detail: "Closing now can leave the pedal with only some of the backup written.",
+      buttons: ["Keep open", "Close anyway"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return response === 1;
+  }
+  if (!Array.isArray(state.unsaved) || state.unsaved.length === 0) return true;
+  const response = await ask({
+    message: "Save your changes before closing?",
+    detail: state.unsaved.map((line) => `• ${line}`).join("\n"),
+    buttons: ["Save", "Don't save", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response !== 0) return response === 1;
+  const saved = await win.webContents
+    .executeJavaScript("window.ml10xDeskSaveAll()", true)
+    .catch(() => ({ ok: false, text: "The desk did not answer." }));
+  if (saved?.ok || win.isDestroyed()) return true;
+  await ask({ message: "Not everything was saved", detail: saved?.text || "The desk stays open.", buttons: ["OK"] });
+  return false;
+}
+
 async function openDesk() {
   openServerLog();
   allowMidi();
@@ -204,12 +248,18 @@ async function openDesk() {
   win.removeMenu();
   windowRef = win;
   attachNavigation(win, port);
-  // Let the page end the pedal's editor session before the window goes.
+  // Ask about unsaved work, then let the page end the pedal's editor session
+  // before the window goes.
   let leaving = false;
-  win.on("close", (event) => {
+  win.on("close", async (event) => {
+    event.preventDefault();
     if (leaving) return;
     leaving = true;
-    event.preventDefault();
+    if (!(await mayClose(win))) {
+      leaving = false;
+      return;
+    }
+    if (win.isDestroyed()) return;
     const giveUp = new Promise((resolve) => setTimeout(resolve, 1500));
     Promise.race([
       win.webContents.executeJavaScript("window.ml10xDeskLeave ? window.ml10xDeskLeave() : false", true),

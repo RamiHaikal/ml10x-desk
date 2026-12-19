@@ -578,6 +578,11 @@ export class Ml10xSession {
   }
 
   /** Ask the in-progress backup or restore to stop after the current wait. The session stays open. */
+  /** The bank the pedal was last told to open. */
+  get openBank() {
+    return this.bank;
+  }
+
   requestCancel() {
     this.cancelRequested = true;
   }

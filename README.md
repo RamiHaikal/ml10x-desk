@@ -80,7 +80,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 - One table for every jack: its name, the two-letter name on the pedal's screen, spillover, and stereo pairs.
 - MIDI channel, device ID, input split, and the loop bypass panel.
 - A photo of the pedal on each jack: your own photo, a drawn generic one, or an optional online search (see [Credits](#credits)).
-- Nothing is written until you press Save, and Discard undoes everything.
+- Names and options are written to the pedal when you press **Save to pedal**, and Discard undoes them. Pedal photos and stereo links stay on your computer and save by themselves.
 
 ### App settings
 

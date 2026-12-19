@@ -11,6 +11,7 @@ import {
   withConnectorSpillover,
   buildPreset,
   buildRequest,
+  bypassToWrite,
   takeSysexFrames,
   channelLabel,
   checksum,
@@ -562,5 +563,22 @@ describe("liveBypassAfterLoad", () => {
     ];
     const simple = { advanced: false, bypass: null, connections };
     assert.equal(liveBypassAfterLoad(0, { loopBypassPersistent: false }, simple), 1 << 4);
+  });
+});
+
+describe("bypassToWrite", () => {
+  const split = [
+    { from: 0, to: 4, engaged: true },
+    { from: 0, to: 5, engaged: true },
+  ];
+
+  it("is left out when an advanced preset's mask did not change", () => {
+    assert.equal(bypassToWrite({ advanced: true, bypass: 1 << 4 }, split, 1 << 4), undefined);
+    assert.equal(bypassToWrite({ advanced: true, bypass: 1 << 4 }, split, 0), 0);
+  });
+
+  it("is always sent when a simple preset turns advanced, and never for a simple save", () => {
+    assert.equal(bypassToWrite({ advanced: false, bypass: null }, split, 0), 0);
+    assert.equal(bypassToWrite({ advanced: false, bypass: null }, split.slice(0, 1), 1 << 4), undefined);
   });
 });

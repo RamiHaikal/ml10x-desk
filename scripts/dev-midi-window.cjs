@@ -63,6 +63,8 @@ app.whenReady().then(async () => {
     icon: path.join(__dirname, "..", "build", "icon.ico"),
     webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   });
+  // The page asks before it goes with unsaved edits; Electron shows no dialog and would refuse to close.
+  win.webContents.on("will-prevent-unload", (event) => event.preventDefault());
   win.webContents.on("console-message", (event) => {
     if (event.message) console.log(`page: ${event.message}`);
   });

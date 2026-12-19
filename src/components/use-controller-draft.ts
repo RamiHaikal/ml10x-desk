@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { usePedal } from "@/components/pedal-connection";
-import { flushPedalLibrary, isPedalLibraryDirty, revertPedalLibrary, subscribePedals } from "@/lib/pedal-library";
+import type { StatusNote } from "@/components/status-line";
+import type { SaveOutcome } from "@/lib/unsaved";
 import { setStoredChannel } from "@/lib/channel-preference";
 import { withConnectorSpillover } from "@/lib/ml10x-memory";
-
-function usePedalLibraryDirty() {
-  return useSyncExternalStore(subscribePedals, isPedalLibraryDirty, () => false);
-}
 
 function spilloverMaskEqual(left: number[] | null, right: number[] | null) {
   if (left === right) return true;
@@ -20,13 +17,12 @@ export type NameField = "name" | "shortName" | "sendName" | "returnName";
 
 /**
  * Draft state for Controller settings: device options, connector names, and spillover are edited
- * locally and written to the pedal on Save; the pedal library (photos, stereo links) is flushed to
- * SQLite in the same Save. Used by the Controller settings page.
+ * locally and written to the pedal on Save. Photos and stereo links are not part of it: they live on
+ * this computer and save themselves (`savePedalLibrary`). Used by the Controller settings page.
  */
 export function useControllerDraft() {
   const memoryRead = usePedal();
   const { memory } = memoryRead;
-  const libraryDirty = usePedalLibraryDirty();
   const [names, setNames] = useState<Record<number, string>>({});
   const [shortNames, setShortNames] = useState<Record<number, string>>({});
   const [sendNames, setSendNames] = useState<Record<number, string>>({});
@@ -40,7 +36,7 @@ export function useControllerDraft() {
   const [loopBypassPersistent, setLoopBypassState] = useState<boolean | null>(null);
   const [globalsDirty, setGlobalsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusNote | null>(null);
 
   useEffect(() => {
     if (namesDirty) return;
@@ -93,13 +89,17 @@ export function useControllerDraft() {
     inputSplit !== memory.inputSplit ||
     loopBypassPersistent !== memory.loopBypassPersistent;
   const pedalChanged = namesChanged || spilloverChanged || globalsChanged;
-  const canSave = (pedalChanged || libraryDirty) && !saving;
+  const canSave = pedalChanged && !saving;
+
+  function clearStatus() {
+    setStatus((current) => (current?.keep ? current : null));
+  }
 
   function editGlobal<T>(setter: (value: T) => void) {
     return (value: T) => {
       setter(value);
       setGlobalsDirty(true);
-      setStatus(null);
+      clearStatus();
     };
   }
 
@@ -114,94 +114,68 @@ export function useControllerDraft() {
             : setReturnNames;
     setter((current) => ({ ...current, [id]: value }));
     setNamesDirty(true);
-    setStatus(null);
+    clearStatus();
   }
 
   function setConnectorSpillover(id: number, enabled: boolean) {
     setSpillover((current) => withConnectorSpillover(current, id, enabled));
     setSpilloverDirty(true);
-    setStatus(null);
+    clearStatus();
   }
 
-  /** Drop pedal edits and reload photos and stereo links from the database. */
-  async function discardAll() {
+  /** Drop every edit that was waiting for Save. */
+  function discardAll() {
     setNamesDirty(false);
     setSpilloverDirty(false);
     setGlobalsDirty(false);
-    if (!libraryDirty) {
-      setStatus("Changes discarded.");
-      return;
-    }
-    try {
-      await revertPedalLibrary();
-      setStatus("Changes discarded.");
-    } catch {
-      setStatus("Pedal changes discarded. Photo and stereo changes could not be reloaded.");
-    }
+    setStatus({ tone: "info", text: "Changes discarded." });
   }
 
-  async function save() {
+  /** Resolves to what the status line says, so closing the window can report it too. */
+  async function save(): Promise<SaveOutcome> {
     setSaving(true);
     setStatus(null);
-    let librarySaved = false;
-    let pedalResult: "saved" | "different" | "unverified" | "unavailable" = "unavailable";
+    const outcome = await write();
+    setStatus({ tone: outcome.ok ? "info" : "error", text: outcome.text, keep: !outcome.ok });
+    setSaving(false);
+    return outcome;
+  }
+
+  async function write(): Promise<SaveOutcome> {
+    let result: Awaited<ReturnType<typeof memoryRead.saveConnectorNames>>;
     try {
-      if (libraryDirty) {
-        await flushPedalLibrary();
-        librarySaved = true;
-      }
-      if (pedalChanged) {
-        pedalResult = await memoryRead.saveConnectorNames(names, {
-          shortNames,
-          sendNames,
-          returnNames,
-          includeInTrails: spillover,
-          midiChannel,
-          deviceId,
-          inputSplit,
-          loopBypassPersistent,
-        });
-      }
+      result = await memoryRead.saveConnectorNames(names, {
+        shortNames,
+        sendNames,
+        returnNames,
+        includeInTrails: spillover,
+        midiChannel,
+        deviceId,
+        inputSplit,
+        loopBypassPersistent,
+      });
     } catch {
-      setStatus(librarySaved ? "Photos saved. Pedal settings were not." : "Could not save.");
-      setSaving(false);
-      return;
+      return { ok: false, text: "Not saved. The pedal could not be reached." };
     }
-    if (pedalResult === "saved" || pedalResult === "unverified") {
+    if (result === "saved" || result === "unverified") {
       setNamesDirty(false);
       setSpilloverDirty(false);
       setGlobalsDirty(false);
-      if (midiChannel !== null && midiChannel >= 1 && midiChannel <= 16) {
-        setStoredChannel(midiChannel);
-      }
+      if (midiChannel !== null && midiChannel >= 1 && midiChannel <= 16) setStoredChannel(midiChannel);
     }
-    if (pedalResult === "saved" && librarySaved) setStatus("Saved to the pedal and this app’s database.");
-    else if (pedalResult === "saved") setStatus("Saved to the pedal.");
-    else if (pedalResult === "unverified") {
-      setStatus(
-        librarySaved
-          ? "Photos saved. Settings were sent; the pedal did not send them back."
-          : "Settings sent. The pedal did not send them back to confirm.",
-      );
-    } else if (pedalResult === "different") {
-      setStatus(
-        librarySaved
-          ? "Photos saved. The pedal kept different settings; reconnect to read them."
-          : "The pedal kept different settings. Reconnect to read them.",
-      );
-    } else if (librarySaved && pedalChanged) {
-      setStatus("Photos saved. Connect the pedal to store device options, names, and spillover.");
-    } else if (librarySaved) setStatus("Saved photos and links to this app’s database.");
-    else if (pedalChanged) {
-      setStatus("Connect the pedal to store device options, names, and spillover.");
+    if (result === "saved") return { ok: true, text: "Saved to the pedal." };
+    if (result === "unverified") {
+      return { ok: false, text: "Sent, but the pedal did not confirm it. Reconnect to check what it kept." };
     }
-    setSaving(false);
+    if (result === "different") {
+      return { ok: false, text: "The pedal kept different settings. Reconnect to read them." };
+    }
+    return { ok: false, text: "Not saved. Connect the pedal and try again." };
   }
 
   return {
     memoryRead,
     memory,
-    libraryDirty,
     names,
     shortNames,
     sendNames,

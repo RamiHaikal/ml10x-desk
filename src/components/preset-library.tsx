@@ -23,10 +23,20 @@ import {
   withoutConnection,
   type Connection,
   type PresetMemory,
+  bypassToWrite,
   savedLoopBypass,
 } from "@/lib/ml10x-memory";
 import { boardLayoutEpoch, subscribeBoardLayouts } from "@/lib/board-layout-store";
 import { archivePresetRevision } from "@/lib/preset-revision-store";
+import {
+  dropPresetDraft,
+  getPresetDrafts,
+  getPresetDraftsServer,
+  keepPresetDraft,
+  readPresetDraft,
+  subscribePresetDrafts,
+} from "@/lib/preset-drafts";
+import { StatusLine, type StatusNote } from "./status-line";
 import { usePedal } from "./pedal-connection";
 function presetLine(preset: PresetMemory) {
   const title = preset.name.trim() || `Preset ${preset.preset}`;
@@ -105,6 +115,10 @@ function BankPresets({
   onBank: (bank: number) => void;
   onPreset: (preset: PresetMemory) => void;
 }) {
+  const drafts = useSyncExternalStore(subscribePresetDrafts, getPresetDrafts, getPresetDraftsServer);
+  const edited = new Set(
+    drafts.filter((draft) => draft.uuid === (memory.uuid ?? "")).map((draft) => `${draft.bank}.${draft.preset}`),
+  );
   const loaded = bank !== null && memory.namedBanks.includes(bank);
   const refreshing = bank !== null && bankLoading === bank && loaded;
   const waiting = bank !== null && bankLoading === bank && !loaded;
@@ -252,6 +266,15 @@ function BankPresets({
                         {preset.preset}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-sm">{line.title}</span>
+                      {edited.has(`${preset.bank}.${preset.preset}`) ? (
+                        <span
+                          data-preset-edited=""
+                          role="img"
+                          aria-label="Not saved"
+                          title="Not saved to the pedal"
+                          className={cn("size-2 shrink-0 rounded-full", selected ? "bg-primary-foreground" : "bg-primary")}
+                        />
+                      ) : null}
                       {line.mode ? (
                         <span className={cn("shrink-0 text-xs", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>
                           {line.mode}
@@ -287,7 +310,9 @@ function PresetConnections({
   focus: ReturnType<typeof useDeviceMemory>["presetFocus"];
 }) {
   const memoryRead = usePedal();
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusNote | null>(null);
+  // An edit clears a routine line, but not a failed save.
+  const clearStatus = () => setStatus((current) => (current?.keep ? current : null));
   const [saving, setSaving] = useState(false);
   const firstWrite = useFirstWriteGate();
   const [savedEpoch, setSavedEpoch] = useState(0);
@@ -306,7 +331,11 @@ function PresetConnections({
     : undefined;
   const loaded = openPreset?.connections ?? [];
   const loadedName = openPreset?.name ?? "";
-  const identity = focus ? `${focus.bank}.${focus.preset}` : "";
+  const bodyReady = openPreset?.hasBody === true;
+  const uuid = memory.uuid ?? "";
+  const slot = focus ? `${uuid}.${focus.bank}.${focus.preset}` : "";
+  // An unsaved edit comes back once there is stored wiring to compare it with.
+  const identity = bodyReady ? `${slot}.ready` : slot;
   const loadedKey = connectionKey(loaded);
   const [seenIdentity, setSeenIdentity] = useState(identity);
   const [baseKey, setBaseKey] = useState(loadedKey);
@@ -326,6 +355,8 @@ function PresetConnections({
     (baseBypass !== loadedBypass && bypassFollowsPedal)
   ) {
     const switched = seenIdentity !== identity;
+    const kept =
+      switched && focus && bodyReady ? readPresetDraft({ uuid, bank: focus.bank, preset: focus.preset }) : undefined;
     if (switched) {
       setSeenIdentity(identity);
       setStatus(null);
@@ -333,17 +364,31 @@ function PresetConnections({
     }
     if (switched || wiresFollowPedal) {
       setBaseKey(loadedKey);
-      setDraft(loaded);
+      setDraft(kept?.connections ?? loaded);
     }
     if (switched || bypassFollowsPedal) {
       setBaseBypass(loadedBypass);
-      setDraftBypass(loadedBypass);
+      setDraftBypass(kept?.bypass ?? loadedBypass);
     }
     if (switched || nameFollowsPedal) {
       setBaseName(loadedName);
-      setDraftName(loadedName);
+      setDraftName(kept?.name ?? loadedName);
     }
   }
+
+  const nameDirty = cleanPresetName(draftName) !== cleanPresetName(loadedName);
+  // Simple presets keep bypass on each link, so the mask only applies once the save is advanced.
+  const savesAdvanced = openPreset?.advanced === true || presetNeedsAdvanced(draft);
+  const bypassDirty = savesAdvanced && draftBypass !== loadedBypass;
+  const dirty = openPreset?.hasBody === true && (!sameConnections(draft, loaded) || nameDirty || bypassDirty);
+  const focusBank = focus?.bank ?? null;
+  const focusPreset = focus?.preset ?? null;
+  useEffect(() => {
+    if (!bodyReady || focusBank === null || focusPreset === null) return;
+    const at = { uuid, bank: focusBank, preset: focusPreset };
+    if (dirty) keepPresetDraft({ ...at, connections: draft, name: draftName, bypass: draftBypass });
+    else dropPresetDraft(at);
+  }, [bodyReady, uuid, focusBank, focusPreset, dirty, draft, draftName, draftBypass]);
 
   if (!focus) {
     return (
@@ -354,11 +399,6 @@ function PresetConnections({
   }
   const preset = openPreset;
   const line = preset ? presetLine(preset) : null;
-  const nameDirty = cleanPresetName(draftName) !== cleanPresetName(loadedName);
-  // Simple presets keep bypass on each link, so the mask only applies once the save is advanced.
-  const savesAdvanced = preset?.advanced === true || presetNeedsAdvanced(draft);
-  const bypassDirty = savesAdvanced && draftBypass !== loadedBypass;
-  const dirty = preset?.hasBody === true && (!sameConnections(draft, loaded) || nameDirty || bypassDirty);
   const showFocusDetail = focus.phase === "loading" || focus.phase === "error";
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
@@ -389,7 +429,7 @@ function PresetConnections({
                 className="h-11 font-heading text-xl md:text-xl"
                 onChange={(event) => {
                   setDraftName(presetNameInput(event.target.value));
-                  setStatus(null);
+                  clearStatus();
                 }}
               />
             </div>
@@ -411,10 +451,7 @@ function PresetConnections({
                 setSaving(true);
                 setStatus(null);
                 const writtenName = cleanPresetName(draftName);
-                // A preset turning advanced still has the pedal's default mask, which is everything off.
-                const bypassToWrite =
-                  savesAdvanced && (bypassDirty || preset?.advanced !== true) ? draftBypass : undefined;
-                void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite).then((result) => {
+                void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite(preset, draft, draftBypass)).then((result) => {
                   setSaving(false);
                   if (result === "saved" || result === "name-rejected" || result === "bypass-rejected") {
                     setSavedEpoch((epoch) => epoch + 1);
@@ -430,22 +467,42 @@ function PresetConnections({
                       });
                     }
                   }
-                  setStatus(
+                  const failure =
                     result === "saved"
-                      ? "Saved this preset on the pedal."
+                      ? null
                       : result === "unavailable"
-                        ? "Connect the pedal to store this preset on it."
+                        ? "Not saved. Connect the pedal and try again."
                         : result === "bypass-rejected"
-                          ? "Saved the connections. The pedal kept its previous bypass."
-                        : result === "name-rejected"
-                          ? "Saved the connections. The pedal kept the previous name."
-                          : "The pedal still has the previous connections.",
+                          ? "Saved the connections, but the pedal kept its previous bypass."
+                          : result === "name-rejected"
+                            ? "Saved the connections, but the pedal kept the previous name."
+                            : "Not saved. The pedal still has the previous connections.";
+                  setStatus(
+                    failure
+                      ? { tone: "error", text: failure, keep: true }
+                      : { tone: "info", text: "Saved to the pedal." },
                   );
                 });
               })}
               disabled={!dirty || saving}
             >
-              Save
+              {saving ? "Saving…" : "Save to pedal"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              data-discard-preset=""
+              title="Put back what the pedal has stored"
+              disabled={!dirty || saving}
+              onClick={() => {
+                revisionToken.current += 1;
+                setRevisionApply({ token: revisionToken.current, connections: loaded });
+                setDraftName(loadedName);
+                setDraftBypass(loadedBypass);
+                setStatus(null);
+              }}
+            >
+              Discard
             </Button>
             {preset?.hasBody ? (
               <EarlierSaves
@@ -463,9 +520,7 @@ function PresetConnections({
             ) : null}
           </div>
           {firstWrite.prompt}
-          <p className={cn("text-sm text-muted-foreground", !status && "sr-only")} aria-live="polite">
-            {status ?? ""}
-          </p>
+          <StatusLine note={status} />
         </div>
       </div>
       {preset?.hasBody ? (
@@ -479,12 +534,18 @@ function PresetConnections({
           bypassPanelOn={memory.loopBypassPersistent === true}
           onBypass={(mask) => {
             setDraftBypass(mask);
-            setStatus(null);
+            clearStatus();
           }}
           liveBypass={memoryRead.liveBypass}
           onLiveBypass={(groups, bypassed) => {
             const sent = groups.every((group) => memoryRead.sendLoopBypass(group, bypassed));
-            setStatus(sent ? null : "Not switched. Check that the pedal is connected and has a MIDI channel.");
+            if (sent) clearStatus();
+            else {
+              setStatus({
+                tone: "error",
+                text: "Not switched. Check that the pedal is connected and has a MIDI channel.",
+              });
+            }
           }}
           saving={saving}
           savedEpoch={savedEpoch}
@@ -497,37 +558,37 @@ function PresetConnections({
             const limit = asAdvanced ? 48 : 16;
             const next = withConnection(draft, connection, limit);
             if (next === draft) {
-              if (draft.length >= limit) setStatus(`This preset already has ${limit} connections.`);
+              if (draft.length >= limit) setStatus({ tone: "info", text: `This preset already has ${limit} connections.` });
               return false;
             }
             setDraft(next);
-            setStatus(null);
+            clearStatus();
             return true;
           }}
           onRemove={(index) => {
             setDraft(withoutConnection(draft, index));
-            setStatus(null);
+            clearStatus();
             return true;
           }}
           onReplace={(index, connection) => {
             const next = replaceConnection(draft, index, connection);
             if (next === draft) return false;
             setDraft(next);
-            setStatus(null);
+            clearStatus();
             return true;
           }}
           onRestore={(next) => {
             setDraft(next);
-            setStatus(null);
+            clearStatus();
           }}
           onReplaceAll={(next) => {
             setDraft(next);
-            setStatus(null);
+            clearStatus();
           }}
           onClear={() => {
             if (draft.length === 0) return false;
             setDraft([]);
-            setStatus(null);
+            clearStatus();
             return true;
           }}
         />

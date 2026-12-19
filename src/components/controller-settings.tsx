@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFirstWriteGate } from "@/components/first-write-gate";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusLine } from "@/components/status-line";
 import { PedalPicker } from "@/components/pedal-picker";
 import { useControllerDraft, type NameField } from "@/components/use-controller-draft";
 import {
@@ -20,8 +21,11 @@ import {
   pedalsOnConnector,
   subscribePedals,
   unlinkConnectors,
+  pedalLibrarySaveFailed,
+  retryPedalLibrary,
 } from "@/lib/pedal-library";
 import { canLinkStereo, STEREO_PAIRS } from "@/lib/stereo-link";
+import { setUnsaved } from "@/lib/unsaved";
 import {
   CONNECTOR_NAME_LIMIT,
   CONNECTOR_SHORT_NAME_LIMIT,
@@ -86,12 +90,12 @@ function onOff(value: boolean | null) {
 export function ControllerSettings() {
   const draft = useControllerDraft();
   const firstWrite = useFirstWriteGate();
-  const { memoryRead, memory, libraryDirty, pedalChanged, canSave, saving, status } = draft;
+  const { memoryRead, memory, pedalChanged, canSave, saving, status } = draft;
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
   const [deviceOpen, setDeviceOpen] = useState(false);
   const [showSendReturn, setShowSendReturn] = useState(false);
   const [askingPair, setAskingPair] = useState<Pair | null>(null);
-  const [discarding, setDiscarding] = useState(false);
+  const photosFailed = useSyncExternalStore(subscribePedals, pedalLibrarySaveFailed, () => false);
 
   const byId = new Map(memory.connectors.map((connector) => [connector.id, connector]));
 
@@ -130,11 +134,25 @@ export function ControllerSettings() {
   }
   if (pedalChanged && pedalEdits === 0) pedalEdits = 1;
 
-  const pending = [
-    pedalEdits > 0 ? `${pedalEdits} ${pedalEdits === 1 ? "change" : "changes"}` : null,
-    libraryDirty ? "pedal photos or stereo" : null,
-  ].filter(Boolean);
-  const anyPending = pending.length > 0;
+  const anyPending = pedalEdits > 0;
+  const pendingLine = anyPending ? `${pedalEdits} ${pedalEdits === 1 ? "change" : "changes"}` : "";
+
+  // The closing window needs to know about edits waiting here. While the pedal is
+  // disconnected there is nothing to compare them with, so the last answer stands.
+  const connected = memory.packets > 0;
+  const saveRef = useRef(draft.save);
+  useEffect(() => {
+    saveRef.current = draft.save;
+  });
+  useEffect(() => {
+    if (!connected) return;
+    setUnsaved(
+      "controller",
+      pendingLine
+        ? { label: `Controller settings: ${pendingLine}`, pedal: true, save: () => saveRef.current() }
+        : null,
+    );
+  }, [connected, pendingLine]);
 
   // Send/Return columns open by themselves if one of those names was already edited.
   const sendReturnEdited = memory.connectors.some(
@@ -155,47 +173,45 @@ export function ControllerSettings() {
     else linkConnectors(pair.left, pair.right, choice);
   }
 
-  async function discard() {
-    setDiscarding(true);
-    await draft.discardAll();
-    setDiscarding(false);
-  }
-
   return (
     <Card className="overflow-visible" data-memory-phase={memoryRead.phase}>
       <CardHeader>
         <CardTitle>Controller settings</CardTitle>
         <CardDescription>
-          How the ML10X is set up and what is plugged into each jack. Changes wait here until you press Save.
+          Names and options are written when you press Save to pedal. Pedal photos and stereo stay on this computer and save by themselves.
         </CardDescription>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-6">
         {/* Save bar */}
         <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-3 border-b border-border/80 bg-card/95 px-1 py-3 backdrop-blur-sm">
-          <p className="min-w-0 flex-1 text-sm" aria-live="polite">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {anyPending ? (
-              <span>
+              <p>
                 <span className="mr-2 inline-block size-2 rounded-full bg-primary align-middle" aria-hidden="true" />
-                Unsaved: {pending.join(" · ")}
-              </span>
+                {pendingLine} not saved
+              </p>
             ) : null}
-            {status ? (
-              <span className={"text-muted-foreground" + (anyPending ? " ml-3" : "")}>{status}</span>
-            ) : anyPending ? null : (
-              <span className="text-muted-foreground">Everything is saved.</span>
-            )}
-          </p>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={!anyPending || saving || discarding}
-            onClick={() => void discard()}
-          >
+            <StatusLine note={status} />
+            {photosFailed ? (
+              <div className="flex items-center gap-2" data-photos-failed="">
+                <StatusLine note={{ tone: "error", text: "Photo changes could not be saved on this computer." }} />
+                <Button type="button" size="xs" variant="outline" onClick={() => void retryPedalLibrary()}>
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          <Button type="button" variant="ghost" disabled={!anyPending || saving} onClick={draft.discardAll}>
             Discard
           </Button>
-          <Button type="button" onClick={() => firstWrite.guard(() => void draft.save())} disabled={!canSave || discarding}>
-            {saving ? "Saving…" : "Save"}
+          <Button
+            type="button"
+            data-save-controller=""
+            onClick={() => firstWrite.guard(() => void draft.save())}
+            disabled={!canSave}
+          >
+            {saving ? "Saving…" : "Save to pedal"}
           </Button>
           {firstWrite.prompt ? <div className="basis-full">{firstWrite.prompt}</div> : null}
         </div>

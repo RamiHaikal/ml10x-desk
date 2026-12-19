@@ -28,6 +28,7 @@ import { OPEN_SECTION_EVENT, sectionFromEvent } from "@/lib/first-write";
 import type { MemoryPhase } from "@/hooks/use-device-memory";
 import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
 import { ensureBoardLayouts } from "@/lib/board-layout-store";
+import { CloseGuard } from "@/components/close-guard";
 
 const CONNECT_LIMIT_MS = 45_000;
 const CONNECT_STALLED =
@@ -189,6 +190,7 @@ export function Desk() {
           outputName={connected ? (selectedOutput?.name ?? null) : null}
           onSession={onSession}
         >
+          <CloseGuard />
           <Tabs
             value={section}
             onValueChange={(value) => {

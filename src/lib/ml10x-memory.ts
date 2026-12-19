@@ -225,6 +225,19 @@ export function savedLoopBypass(preset: Pick<PresetMemory, "advanced" | "bypass"
   return (preset.bypass ?? 0) & LOOP_BYPASS_MASK;
 }
 
+/**
+ * The bypass mask a save should send, or undefined to leave the pedal's alone. A
+ * preset turning advanced still has the pedal's default mask, which is everything off.
+ */
+export function bypassToWrite(
+  stored: Pick<PresetMemory, "advanced" | "bypass"> | undefined,
+  connections: readonly Connection[],
+  bypass: number,
+) {
+  if (stored?.advanced !== true) return presetNeedsAdvanced(connections) ? bypass : undefined;
+  return bypass !== savedLoopBypass(stored) ? bypass : undefined;
+}
+
 export function loopsInMask(mask: number) {
   return [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter((group) => (mask & (1 << group)) !== 0);
 }

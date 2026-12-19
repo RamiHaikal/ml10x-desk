@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import {
   activePreset,
+  bypassToWrite,
   emptyMemory,
   liveBypassAfterLoad,
   LOOP_BYPASS_MASK,
@@ -10,6 +11,7 @@ import {
   type Connection,
   type DeviceMemory,
 } from "@/lib/ml10x-memory";
+import type { PresetDraft } from "@/lib/preset-drafts";
 import { Ml10xSession, type CapturedPedal, type PedalTransferProgress } from "@/lib/ml10x-session";
 
 export type MemoryPhase = "idle" | "reading" | "done" | "error";
@@ -486,6 +488,44 @@ export function useDeviceMemory() {
     }
   }, [presetLoaded]);
 
+  /** Wait for a read or save already under way. False when it is still going after 20 s. */
+  const whenIdle = useCallback(async () => {
+    const limit = Date.now() + 20_000;
+    while (busy.current && Date.now() < limit) await delay(50);
+    return !busy.current;
+  }, []);
+
+  /**
+   * Write a draft of a preset that may not be the one on screen. The pedal opens
+   * it first, so the save starts from what the pedal has stored now.
+   */
+  const saveDraft = useCallback(async (draft: PresetDraft) => {
+    const failed = (text: string) => ({ ok: false as const, text });
+    const session = sessionRef.current;
+    if (!session || session.memory.packets === 0) return failed("The pedal is not connected.");
+    if (busy.current) return failed("The pedal is still busy. Try again in a moment.");
+    if ((session.memory.uuid ?? "") !== draft.uuid) return failed("A different pedal is connected.");
+    const { bank, preset } = draft;
+    busy.current = true;
+    try {
+      if (session.openBank !== bank && !(await session.loadBank(bank)).ok) return failed("The pedal did not open that bank.");
+      if (!(await session.loadPreset(bank, preset)).ok) return failed("The pedal did not open that preset.");
+      setActiveBank(bank);
+      setPresetFocus({ bank, preset, phase: "done", detail: "" });
+      const stored = session.memory.presets.find((item) => item.bank === bank && item.preset === preset && item.hasBody);
+      if (!stored) return failed("The pedal did not send that preset.");
+      const replaced = { connections: stored.connections.map((connection) => ({ ...connection })), name: stored.name };
+      const result = await session.savePreset(bank, preset, draft.connections, draft.name, {
+        bypass: bypassToWrite(stored, draft.connections, draft.bypass),
+      });
+      presetLoaded(session.memory, bank, preset);
+      if (result !== "saved") return failed("The pedal did not accept all of it.");
+      return { ok: true as const, text: "", replaced };
+    } finally {
+      busy.current = false;
+    }
+  }, [presetLoaded]);
+
   /** Live engage or bypass of one loop. Nothing is stored in the preset. */
   const sendLoopBypass = useCallback((group: number, bypassed: boolean) => {
     const session = sessionRef.current;
@@ -542,6 +582,8 @@ export function useDeviceMemory() {
     loadBank,
     saveConnectorNames,
     savePreset,
+    saveDraft,
+    whenIdle,
     sendLoopBypass,
     liveBypass,
     capturePedal,

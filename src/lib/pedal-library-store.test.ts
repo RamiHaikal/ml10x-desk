@@ -93,4 +93,27 @@ describe("pedal library store", () => {
     assert.equal(lib.searchPedals(pedals, "ds").length, 1);
     assert.equal(lib.pedalLabel(pedal), "Boss DS-1");
   });
+
+  it("saves edits as they are made once autosave is on, and says when it could not", async () => {
+    let ok = false;
+    const stub = installFetch(() => jsonResponse({}, ok ? 200 : 500));
+    try {
+      lib.startPedalAutosave();
+      lib.savePedal({ id: "auto-1", brand: "", name: "One", image: "/generics/output-jack.jpg" });
+      assert.equal(await lib.savePedalLibrary(), false);
+      assert.equal(lib.pedalLibrarySaveFailed(), true);
+      assert.equal(lib.isPedalLibraryDirty(), true);
+      ok = true;
+      assert.equal(await lib.retryPedalLibrary(), true);
+      assert.equal(lib.pedalLibrarySaveFailed(), false);
+      assert.equal(lib.isPedalLibraryDirty(), false);
+      lib.savePedal({ id: "auto-2", brand: "", name: "Two", image: "/generics/output-jack.jpg" });
+      lib.savePedal({ id: "auto-3", brand: "", name: "Three", image: "/generics/output-jack.jpg" });
+      assert.equal(await lib.savePedalLibrary(), true);
+      const body = JSON.parse(String(stub.calls.at(-1)?.init?.body)) as { pedals: Array<{ id: string }> };
+      assert.ok(body.pedals.some((item) => item.id === "auto-3"));
+    } finally {
+      stub.restore();
+    }
+  });
 });

@@ -1,9 +1,24 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { connectorName, loopsInMask, type Connection, type ConnectorMemory } from "@/lib/ml10x-memory";
 import { bypassFeedsBack } from "@/lib/randomize-connections";
+
+const LIVE_HELP =
+  "Switches the pedal right away and is not saved. The pedal does not report it, so a change made outside this desk does not show here.";
+const SAVED_HELP = "Part of the preset. Save to pedal stores it.";
+const PANEL_HELP =
+  "Loop bypass panel is on, so the pedal keeps On now across presets and ignores this switch. You can turn it off in Controller settings.";
+
+function Help({ text }: { text: string }) {
+  return (
+    <span title={text} data-bypass-help="">
+      <Info className="size-3.5 opacity-60" aria-label={text} role="img" />
+    </span>
+  );
+}
 
 /**
  * On/off for the loops on one card; a switch is on when the loop is on. "On now"
@@ -57,6 +72,7 @@ export function LoopBypass({
                   onCheckedChange={(on) => onLive([group], !on)}
                 />
                 On now
+                <Help text={LIVE_HELP} />
               </Label>
               {bypass === null ? null : (
                 <Label className="text-xs font-normal">
@@ -67,27 +83,16 @@ export function LoopBypass({
                     data-saved-bypass={group}
                     onCheckedChange={(on) => onBypass(group, !on)}
                   />
-                  On in this preset
+                  {panelOn ? "On in this preset (not in use)" : "On in this preset"}
+                  <Help text={panelOn ? PANEL_HELP : SAVED_HELP} />
                 </Label>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="mt-1.5 text-[10px] text-muted-foreground">
-        On now switches the pedal right away and is not saved. The pedal does not report it, so a change made
-        outside this desk does not show here.
-      </p>
-      {bypass === null ? (
-        <p className="mt-1.5 text-[10px] text-muted-foreground">Saving a loop as on or off here needs an advanced preset.</p>
-      ) : panelOn ? (
-        <p data-bypass-panel-note="" className="mt-1.5 text-[10px] text-muted-foreground">
-          Loop bypass panel is on, so the pedal keeps On now across presets and ignores On in this preset. You can
-          turn it off in Controller settings.
-        </p>
-      ) : null}
       {risky ? (
-        <p data-bypass-feedback="" className="mt-1.5 text-[10px] text-destructive">
+        <p data-bypass-feedback="" className="mt-1.5 text-xs text-destructive">
           Bypassing {loops.length > 1 ? "these loops" : "this loop"} can cause feedback with this wiring. Turn your volume down first.
         </p>
       ) : null}

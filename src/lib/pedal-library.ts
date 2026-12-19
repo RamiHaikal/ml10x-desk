@@ -22,6 +22,11 @@ let loaded = false;
 let revision = 0;
 let savedRevision = 0;
 let hydrating: Promise<void> | null = null;
+/** The stored library has been read. Until then a save could replace it with less than it holds. */
+let databaseRead = false;
+let autosave = false;
+let autosaving: Promise<boolean> | null = null;
+let saveFailed = false;
 const listeners = new Set<() => void>();
 
 export function pedalLabel(pedal: Pedal) {
@@ -143,12 +148,15 @@ function adopt(next: PedalLibrary) {
 function publish(next: PedalLibrary) {
   revision += 1;
   adopt(next);
+  if (autosave) void savePedalLibrary();
 }
 
 /** Take a restored library as the saved copy and tell the open screens. */
 export function replacePedalLibrary(library: PedalLibrary) {
   revision += 1;
   savedRevision = revision;
+  databaseRead = true;
+  saveFailed = false;
   adopt(library);
 }
 
@@ -173,6 +181,59 @@ export async function flushPedalLibrary() {
   }
 }
 
+function setSaveFailed(failed: boolean) {
+  if (saveFailed === failed) return;
+  saveFailed = failed;
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Write photo and stereo edits to the database, including any made while a
+ * write is under way. Resolves to false when they are still only on screen.
+ */
+export function savePedalLibrary(): Promise<boolean> {
+  autosaving ??= writeUntilClean().finally(() => {
+    autosaving = null;
+  });
+  return autosaving;
+}
+
+async function writeUntilClean() {
+  try {
+    while (isPedalLibraryDirty()) {
+      if (!databaseRead) throw new Error("The stored pedal library was never read.");
+      await flushPedalLibrary();
+    }
+    setSaveFailed(false);
+    return true;
+  } catch {
+    setSaveFailed(true);
+    return false;
+  }
+}
+
+/** From here on, photo and stereo edits are written as they are made. */
+export function startPedalAutosave() {
+  autosave = true;
+  if (databaseRead && isPedalLibraryDirty()) void savePedalLibrary();
+}
+
+export function pedalLibrarySaveFailed() {
+  return saveFailed;
+}
+
+/** Try again after a failed save. If the library was never read, read it; those edits cannot be kept safely. */
+export async function retryPedalLibrary() {
+  if (databaseRead) return savePedalLibrary();
+  try {
+    await revertPedalLibrary();
+    setSaveFailed(false);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Throw away unsaved edits: reload the library from the database and mark it clean. */
 export async function revertPedalLibrary() {
   const response = await fetch("/api/pedals");
@@ -180,6 +241,7 @@ export async function revertPedalLibrary() {
   const stored = libraryFromUnknown(await response.json()) ?? EMPTY_PEDAL_LIBRARY;
   revision += 1;
   savedRevision = revision;
+  databaseRead = true;
   adopt(stored);
 }
 
@@ -194,6 +256,7 @@ export function hydratePedalLibrary() {
       if (response.ok) {
         stored = libraryFromUnknown(await response.json()) ?? EMPTY_PEDAL_LIBRARY;
         reachedDatabase = true;
+        databaseRead = true;
       }
     } catch {
       stored = readLegacyLocal();
