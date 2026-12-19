@@ -35,8 +35,20 @@ export function useControllerDraft() {
   const [inputSplit, setInputSplitState] = useState<boolean | null>(null);
   const [loopBypassPersistent, setLoopBypassState] = useState<boolean | null>(null);
   const [globalsDirty, setGlobalsDirty] = useState(false);
+  /** The pedal these edits were made for. */
+  const [editedFor, setEditedFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<StatusNote | null>(null);
+
+  // Edits outlive a disconnect, but one unit's settings must not land on another.
+  const dirty = namesDirty || spilloverDirty || globalsDirty;
+  if (dirty && editedFor && memory.uuid && memory.uuid !== editedFor) {
+    setEditedFor(null);
+    setNamesDirty(false);
+    setSpilloverDirty(false);
+    setGlobalsDirty(false);
+    setStatus({ tone: "info", text: "A different pedal is connected. Edits made for the other one were dropped." });
+  }
 
   useEffect(() => {
     if (namesDirty) return;
@@ -91,6 +103,11 @@ export function useControllerDraft() {
   const pedalChanged = namesChanged || spilloverChanged || globalsChanged;
   const canSave = pedalChanged && !saving;
 
+  function edited() {
+    if (memory.uuid) setEditedFor(memory.uuid);
+    clearStatus();
+  }
+
   function clearStatus() {
     setStatus((current) => (current?.keep ? current : null));
   }
@@ -99,7 +116,7 @@ export function useControllerDraft() {
     return (value: T) => {
       setter(value);
       setGlobalsDirty(true);
-      clearStatus();
+      edited();
     };
   }
 
@@ -114,13 +131,13 @@ export function useControllerDraft() {
             : setReturnNames;
     setter((current) => ({ ...current, [id]: value }));
     setNamesDirty(true);
-    clearStatus();
+    edited();
   }
 
   function setConnectorSpillover(id: number, enabled: boolean) {
     setSpillover((current) => withConnectorSpillover(current, id, enabled));
     setSpilloverDirty(true);
-    clearStatus();
+    edited();
   }
 
   /** Drop every edit that was waiting for Save. */

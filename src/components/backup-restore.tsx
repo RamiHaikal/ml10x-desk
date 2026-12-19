@@ -32,6 +32,7 @@ function progressLabel(progress: PedalTransferProgress) {
 
 function failureLabel(result: Extract<PedalTransferResult, { ok: false }>, action: "read" | "write") {
   const where = result.bank !== undefined && result.preset !== undefined ? ` ${slotLabel(result.bank, result.preset)}.` : "";
+  if (result.reason === "cancelled" && action === "read") return "Stopped. No backup was saved, and nothing on the pedal changed.";
   if (result.reason === "cancelled") return `Stopped.${where} Presets already written stay on the pedal.`;
   if (result.reason === "different") return "The pedal kept different controller settings. No presets were written.";
   if (result.reason === "unfinished") {
@@ -72,6 +73,12 @@ function backupFilename(createdAt: string) {
   return `ml10x-desk-backup-${stamp}.json`;
 }
 
+/** The pedal cannot be interrupted while it sends a backup. */
+const STOPPING: StatusNote = {
+  tone: "info",
+  text: "Stopping. The pedal finishes sending first, which can take about 20 seconds.",
+};
+
 /** Ask where to save before the dump. Windows will not show a dialog after that wait. */
 async function chooseBackupDestination(createdAt: string) {
   if (!window.ml10xDesk) return { kind: "download" as const };
@@ -100,6 +107,8 @@ export function BackupRestore() {
   const pedalReady = pedal.phase === "done" && pedal.presetFocus?.phase === "done";
   const [includePedal, setIncludePedal] = useState(true);
   const [busy, setBusy] = useState<"save" | "restore" | null>(null);
+  /** Stop only means something while the pedal is sending or receiving, and only once. */
+  const [transfer, setTransfer] = useState<"running" | "stopping" | null>(null);
   const [note, setNote] = useState<StatusNote | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [midiLog, setMidiLog] = useState("");
@@ -123,7 +132,10 @@ export function BackupRestore() {
     try {
       let pedalSection = null;
       if (includePedal && pedalReady) {
-        const captured = await pedal.capturePedal((progress) => setStatus(`Reading ${progressLabel(progress)}`));
+        setTransfer("running");
+        const captured = await pedal
+          .capturePedal((progress) => setStatus(`Reading ${progressLabel(progress)}`))
+          .finally(() => setTransfer(null));
         if (!captured.ok) {
           setFailure(failureLabel(captured, "read"));
           return;
@@ -177,16 +189,14 @@ export function BackupRestore() {
       if (writePedal && picked.pedal) {
         setStatus("Starting the pedal upload…");
         setMidiLog("");
-        const written = await pedal.restorePedal(picked.pedal, (progress) => {
-          setStatus(`Writing ${progressLabel(progress)}`);
-        });
+        setTransfer("running");
+        const written = await pedal
+          .restorePedal(picked.pedal, (progress) => setStatus(`Writing ${progressLabel(progress)}`))
+          .finally(() => setTransfer(null));
         if (written.log) setMidiLog(written.log);
         if (!written.ok) {
           setFailure(failureLabel(written, "write"));
           return;
-        }
-        if (pedal.presetFocus) {
-          await pedal.loadPreset(null, pedal.presetFocus.bank, pedal.presetFocus.preset);
         }
       }
       if (writeDesk && picked.desk) {
@@ -209,6 +219,19 @@ export function BackupRestore() {
   const connectedUuid = pedal.memory.uuid;
   const differentUnit =
     picked?.pedal?.uuid && connectedUuid && picked.pedal.uuid !== connectedUuid ? picked.pedal.uuid : null;
+  const stopButton = transfer ? (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={transfer === "stopping"}
+      onClick={() => {
+        setTransfer("stopping");
+        pedal.cancelPedalTransfer();
+      }}
+    >
+      {transfer === "stopping" ? "Stopping…" : "Stop"}
+    </Button>
+  ) : null;
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">
@@ -232,11 +255,7 @@ export function BackupRestore() {
           <Button type="button" disabled={busy !== null} onClick={() => void saveBackup()}>
             Save a backup
           </Button>
-          {busy === "save" ? (
-            <Button type="button" variant="outline" onClick={() => pedal.cancelPedalTransfer()}>
-              Stop
-            </Button>
-          ) : null}
+          {busy === "save" ? stopButton : null}
         </div>
       </div>
       <div className="flex flex-col gap-2">
@@ -297,16 +316,12 @@ export function BackupRestore() {
               >
                 Restore…
               </Button>
-              {busy === "restore" ? (
-                <Button type="button" variant="outline" onClick={() => pedal.cancelPedalTransfer()}>
-                  Stop
-                </Button>
-              ) : null}
+              {busy === "restore" ? stopButton : null}
             </div>
           </div>
         ) : null}
       </div>
-      <StatusLine note={note} />
+      <StatusLine note={transfer === "stopping" && busy === "save" ? STOPPING : note} />
       {picked ? (
         <ConfirmDialog
           open={confirming}

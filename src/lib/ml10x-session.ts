@@ -27,6 +27,8 @@ import {
   presetNeedsAdvanced,
   remember,
   sameConnectionSet,
+  savedLoopBypass,
+  settleBypass,
   takeSysexFrames,
   REQUEST_BACKUP_DUMP,
   type MatrixRow,
@@ -69,6 +71,8 @@ export const SESSION_TIMING = {
   saveReadBack: 1500,
   /** Pause after a bank select before the preset select. */
   bankSelectSettle: 80,
+  /** A bank change keeps the pedal busy for about 5.1 s. It answers a preset select only after that. */
+  bankChange: 7000,
   /** How long the settings read-back gets to answer. */
   settingsConfirm: 1500,
   /** How often the waits sample. */
@@ -228,6 +232,12 @@ export class Ml10xSession {
   private cancelRequested = false;
   /** The bank the pedal is currently on. Saves and loads select it first. */
   private bank: number | null = null;
+  /** When the last bank change was sent. */
+  private bankSentAt: number | null = null;
+  /** The preset the pedal was last told to open. */
+  private open: { bank: number; preset: number } | null = null;
+  /** A backup or restore is under way, so there is something for Stop to stop. */
+  private transferring = false;
   /** Bytes of a SysEx message that arrived split across MIDI packets. */
   private pendingSysex: number[] = [];
   /** While a restore upload is running, MIDI lines are kept for the App settings log. */
@@ -307,6 +317,7 @@ export class Ml10xSession {
       const openBank = open?.bank ?? 0;
       this.state = keepOpenBankNames(this.state, openBank);
       this.bank = openBank;
+      this.open = open ? { bank: open.bank, preset: open.preset } : null;
       this.emit();
       return { cancelled: this.stopped, packets: this.state.packets, openBank };
     } finally {
@@ -340,27 +351,39 @@ export class Ml10xSession {
     };
     try {
       if (this.bank !== bank) {
-        this.transport.send(buildRequest(selectBank(bank)));
+        this.sendBank(bank);
         await this.waitUntilQuiet(() => bankReply.seen, () => lastMessageAt, 1200, 120);
         if (this.stopped) return { ok: false, reason: "cancelled" };
         this.bank = bank;
         if (!gotBody) {
           armed = true;
           this.transport.send(buildRequest(selectPreset(preset)));
-          await this.waitFor(() => gotBody, SESSION_TIMING.presetBody, SESSION_TIMING.tick);
+          await this.waitFor(() => gotBody, this.afterBankChange(SESSION_TIMING.presetBody), SESSION_TIMING.tick);
         }
       } else {
         this.transport.send(buildRequest(selectPreset(preset)));
-        await this.waitFor(() => gotBody, SESSION_TIMING.presetBody, SESSION_TIMING.tick);
+        await this.waitFor(() => gotBody, this.afterBankChange(SESSION_TIMING.presetBody), SESSION_TIMING.tick);
       }
       if (this.stopped) return { ok: false, reason: "cancelled" };
       if (!gotBody) return { ok: false, reason: "no-body" };
+      this.open = { bank, preset };
       const loaded = this.state.presets.find((item) => item.bank === bank && item.preset === preset);
       return { ok: true, connections: loaded?.connections.length ?? 0 };
     } finally {
       this.handler = null;
       this.running = false;
     }
+  }
+
+  private sendBank(bank: number) {
+    this.bankSentAt = this.clock.now();
+    this.transport.send(buildRequest(selectBank(bank)));
+  }
+
+  /** How long to wait for a reply, with what is left of a bank change added. */
+  private afterBankChange(limit: number) {
+    if (this.bankSentAt === null) return limit;
+    return limit + Math.max(0, this.bankSentAt + SESSION_TIMING.bankChange - this.clock.now());
   }
 
   /** Select a bank and wait for its preset-name list. */
@@ -381,7 +404,7 @@ export class Ml10xSession {
       }
     };
     try {
-      this.transport.send(buildRequest(selectBank(bank)));
+      this.sendBank(bank);
       await this.waitUntilQuiet(
         () => sawNames,
         () => lastMessageAt,
@@ -390,6 +413,8 @@ export class Ml10xSession {
       );
       if (this.stopped) return { ok: false, reason: "cancelled" };
       this.bank = bank;
+      // Selecting a bank opens its first preset.
+      this.open = { bank, preset: 0 };
       if (!sawNames) return { ok: false, reason: "no-names" };
       const named = this.state.presets.filter(
         (item) => item.bank === bank && item.name.trim().length > 0,
@@ -411,7 +436,7 @@ export class Ml10xSession {
   async savePreset(
     bank: number,
     preset: number,
-    connections: readonly Connection[],
+    draft: readonly Connection[],
     name: string,
     options?: SavePresetOptions,
   ): Promise<SavePresetResult> {
@@ -422,7 +447,11 @@ export class Ml10xSession {
     );
     if (!existing && options?.advanced === undefined) return "unavailable";
     const writtenName = cleanPresetName(name);
-    const advanced = options?.advanced ?? (existing?.advanced === true || presetNeedsAdvanced(connections));
+    const advanced = options?.advanced ?? (existing?.advanced === true || presetNeedsAdvanced(draft));
+    // Bypass flags still on the links of an advanced save move into its mask.
+    const flagged = advanced && draft.some((connection) => !connection.engaged);
+    const settled = flagged ? settleBypass(draft, options?.bypass ?? savedLoopBypass(existing), true) : null;
+    const connections = settled?.connections ?? draft;
     const nextPreset: PresetMemory = {
       bank,
       preset,
@@ -430,7 +459,7 @@ export class Ml10xSession {
       advanced,
       tipTrails: options && "tipTrails" in options ? options.tipTrails ?? null : existing?.tipTrails ?? null,
       ringTrails: options && "ringTrails" in options ? options.ringTrails ?? null : existing?.ringTrails ?? null,
-      bypass: advanced ? options?.bypass ?? null : null,
+      bypass: advanced ? settled?.bypass ?? options?.bypass ?? null : null,
       hasBody: existing?.hasBody ?? false,
       connections: connections.map((connection) => ({ ...connection })),
     };
@@ -451,14 +480,14 @@ export class Ml10xSession {
     };
     try {
       if (this.bank !== bank) {
-        this.transport.send(buildRequest(selectBank(bank)));
+        this.sendBank(bank);
         await this.clock.delay(SESSION_TIMING.bankSelectSettle);
         if (this.stopped) return "cancelled";
       }
       this.bank = bank;
       gotBody = false;
       this.transport.send(buildRequest(selectPreset(preset)));
-      await this.waitFor(() => gotBody, 1200, SESSION_TIMING.tick);
+      await this.waitFor(() => gotBody, this.afterBankChange(1200), SESSION_TIMING.tick);
       if (this.stopped) return "cancelled";
       gotBody = false;
       this.transport.send(buildPreset(nextPreset));
@@ -468,9 +497,10 @@ export class Ml10xSession {
       captureName = true;
       sawNameField = false;
       this.transport.send(buildRequest(selectPreset(preset)));
-      await this.waitFor(() => gotBody, SESSION_TIMING.saveReadBack, SESSION_TIMING.tick);
+      await this.waitFor(() => gotBody, this.afterBankChange(SESSION_TIMING.saveReadBack), SESSION_TIMING.tick);
       if (this.stopped) return "cancelled";
       if (!gotBody) return "rejected";
+      this.open = { bank, preset };
       const stored = this.state.presets.find((item) => item.bank === bank && item.preset === preset);
       if (!stored || !sameConnectionSet(stored.connections, connections)) return "rejected";
       if (
@@ -577,14 +607,22 @@ export class Ml10xSession {
     return true;
   }
 
-  /** Ask the in-progress backup or restore to stop after the current wait. The session stays open. */
   /** The bank the pedal was last told to open. */
   get openBank() {
     return this.bank;
   }
 
+  /** The preset the pedal was last told to open, or the one it was on at Connect. */
+  get openPreset() {
+    return this.open;
+  }
+
+  /**
+   * Ask the in-progress backup or restore to stop after the current wait. The session
+   * stays open. Ignored when nothing is running: a flag left set would end every later wait.
+   */
   requestCancel() {
-    this.cancelRequested = true;
+    if (this.transferring) this.cancelRequested = true;
   }
 
   /**
@@ -602,9 +640,10 @@ export class Ml10xSession {
     const banks = Math.min(ML10X_BANK_COUNT, Math.max(0, bounds.banks));
     const presetsPerBank = Math.min(ML10X_PRESETS_PER_BANK, Math.max(0, bounds.presets));
     const total = banks * presetsPerBank;
-    const home = activePreset(this.state);
+    const home = this.open;
     const seen = new Set<number>();
     this.running = true;
+    this.transferring = true;
     this.state = { ...this.state, dumpComplete: false };
     let lastMessageAt = 0;
     this.handler = (message) => {
@@ -664,10 +703,32 @@ export class Ml10xSession {
       }
       return { ok: true, pedal: this.capturedPedal(captured) };
     } finally {
+      const stopping = this.cancelRequested;
+      this.transferring = false;
+      this.cancelRequested = false;
+      if (stopping) await this.waitOutDump();
       this.handler = null;
       this.running = false;
-      this.cancelRequested = false;
       if (home && !this.stopped) await this.loadPreset(home.bank, home.preset);
+    }
+  }
+
+  /**
+   * The pedal cannot be told to stop a dump. It sends the rest (about 20 s from the
+   * start) and answers nothing else until then, so a preset picked earlier fails.
+   */
+  private async waitOutDump() {
+    let heard = false;
+    this.handler = () => {
+      heard = true;
+    };
+    const started = this.clock.now();
+    let quiet = 0;
+    while (!this.stopped && !this.state.dumpComplete && quiet < SESSION_TIMING.dumpStall) {
+      if (this.clock.now() - started >= SESSION_TIMING.dumpCap) return;
+      heard = false;
+      await this.clock.delay(SESSION_TIMING.tick);
+      quiet = heard ? 0 : quiet + SESSION_TIMING.tick;
     }
   }
 
@@ -676,7 +737,8 @@ export class Ml10xSession {
    * uses the pedal's upload: `[8, 0]`, one preset each time the pedal asks, controller
    * settings on the next ask, then `[8, 1]`. An older file writes settings, reads
    * them back, and saves each preset on its own. Stops at the first missed reply.
-   * Slots already written stay written.
+   * Slots already written stay written. What was read before no longer holds then, so
+   * it is dropped, and the open bank's names and the open preset are read again.
    */
   async restorePedal(
     pedal: CapturedPedal,
@@ -685,6 +747,8 @@ export class Ml10xSession {
     if (this.running) return { ok: false, reason: "busy" };
     if (this.stopped) return { ok: false, reason: "cancelled" };
     this.cancelRequested = false;
+    this.transferring = true;
+    const home = this.open;
     const total = pedal.presets.length;
     try {
       if (pedal.presets.length > 0 && pedal.presets.every((preset) => preset.matrix?.length === 16)) {
@@ -703,6 +767,9 @@ export class Ml10xSession {
           advanced: preset.advanced,
           tipTrails: preset.tipTrails,
           ringTrails: preset.ringTrails,
+          // A slot that was empty or simple has every jack saved as off. Left out, the
+          // pedal keeps that and the restored preset is silent.
+          bypass: preset.bypass ?? 0,
         });
         if (this.cancelRequested) return { ok: false, reason: "cancelled", bank: preset.bank, preset: preset.preset };
         if (written !== "saved") {
@@ -714,7 +781,13 @@ export class Ml10xSession {
       }
       return { ok: true, pedal };
     } finally {
+      this.transferring = false;
       this.cancelRequested = false;
+      if (home && !this.stopped) {
+        this.state = { ...this.state, presets: [], namedBanks: [] };
+        await this.loadBank(home.bank);
+        await this.loadPreset(home.bank, home.preset);
+      }
     }
   }
 

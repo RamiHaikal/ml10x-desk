@@ -161,6 +161,11 @@ export function Desk() {
     setSection("connect");
   }
   if (!connected && opening) setOpening(false);
+  // A failed Connect is not a connection: close it, so Connect is there to press again.
+  const { disconnect } = midi;
+  useEffect(() => {
+    if (connectFault && connected && !opening) disconnect();
+  }, [connectFault, connected, opening, disconnect]);
   const attemptLive = liveAttempt === attempt;
   if (opening && session.phase === "reading" && !attemptLive) setLiveAttempt(attempt);
   if (opening && attemptLive && session.phase === "error") {

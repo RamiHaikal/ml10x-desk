@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { chooseOutput, type MidiPortInfo } from "@/lib/midi-output";
 
 export type MidiPhase =
   | "requesting"
@@ -10,12 +11,16 @@ export type MidiPhase =
   | "listed"
   | "ready";
 
-export type MidiPortInfo = {
-  id: string;
-  name: string;
-};
+/** An output the person chose. The older `ml10x-desk.output` also held stand-ins, so it is not read. */
+const OUTPUT_KEY = "ml10x-desk.output-picked";
 
-const OUTPUT_KEY = "ml10x-desk.output";
+function storedOutput() {
+  try {
+    return window.localStorage.getItem(OUTPUT_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function midiTimestamp() {
   return performance.now();
@@ -25,6 +30,7 @@ export function useWebMidi() {
   const accessRef = useRef<MIDIAccess | null>(null);
   const outputsRef = useRef<Map<string, MIDIOutput>>(new Map());
   const outputIdRef = useRef<string | null>(null);
+  const pickedRef = useRef<string | null>(null);
   const phaseRef = useRef<MidiPhase>("requesting");
   const [phase, setPhase] = useState<MidiPhase>("requesting");
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +45,6 @@ export function useWebMidi() {
   const applyOutput = useCallback((id: string | null) => {
     outputIdRef.current = id;
     setOutputId(id);
-    if (id) window.localStorage.setItem(OUTPUT_KEY, id);
   }, []);
 
   const refresh = useCallback(
@@ -57,15 +62,14 @@ export function useWebMidi() {
         setPhaseBoth("empty");
         return;
       }
-      const saved = window.localStorage.getItem(OUTPUT_KEY);
       const current = outputIdRef.current;
-      const preferredMl10x = list.find((port) => /ml10x/i.test(port.name))?.id;
-      const chosen =
-        (current && next.has(current) && current) ||
-        (saved && next.has(saved) && saved) ||
-        preferredMl10x ||
-        list[0].id;
-      applyOutput(chosen);
+      applyOutput(
+        chooseOutput(list, {
+          current,
+          picked: pickedRef.current ?? storedOutput(),
+          connected: phaseRef.current === "ready",
+        }),
+      );
       // Keep an open output open across hotplug refresh; otherwise stay on the
       // picker so Connect opens the device the user chose.
       if (phaseRef.current === "ready" && current && next.has(current)) {
@@ -126,8 +130,16 @@ export function useWebMidi() {
   const selectOutput = useCallback(
     (id: string) => {
       if (!outputsRef.current.has(id)) return;
+      const changed = outputIdRef.current !== id;
+      pickedRef.current = id;
+      try {
+        window.localStorage.setItem(OUTPUT_KEY, id);
+      } catch {
+        // Storage can be blocked. The choice still holds for this visit.
+      }
       applyOutput(id);
-      if (phaseRef.current === "ready") setPhaseBoth("ready");
+      // Another output is another connection: it starts with Connect, like the first.
+      if (changed && phaseRef.current === "ready") setPhaseBoth("listed");
     },
     [applyOutput, setPhaseBoth],
   );

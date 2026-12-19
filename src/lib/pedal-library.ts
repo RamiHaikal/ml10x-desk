@@ -24,6 +24,8 @@ let savedRevision = 0;
 let hydrating: Promise<void> | null = null;
 /** The stored library has been read. Until then a save could replace it with less than it holds. */
 let databaseRead = false;
+/** Edits made before that, repeated on the stored library once it arrives. */
+let early: Array<(library: PedalLibrary) => PedalLibrary> = [];
 let autosave = false;
 let autosaving: Promise<boolean> | null = null;
 let saveFailed = false;
@@ -145,9 +147,10 @@ function adopt(next: PedalLibrary) {
   for (const listener of listeners) listener();
 }
 
-function publish(next: PedalLibrary) {
+function publish(edit: (library: PedalLibrary) => PedalLibrary) {
   revision += 1;
-  adopt(next);
+  if (!databaseRead) early.push(edit);
+  adopt(edit(current));
   if (autosave) void savePedalLibrary();
 }
 
@@ -156,6 +159,7 @@ export function replacePedalLibrary(library: PedalLibrary) {
   revision += 1;
   savedRevision = revision;
   databaseRead = true;
+  early = [];
   saveFailed = false;
   adopt(library);
 }
@@ -242,6 +246,7 @@ export async function revertPedalLibrary() {
   revision += 1;
   savedRevision = revision;
   databaseRead = true;
+  early = [];
   adopt(stored);
 }
 
@@ -256,18 +261,19 @@ export function hydratePedalLibrary() {
       if (response.ok) {
         stored = libraryFromUnknown(await response.json()) ?? EMPTY_PEDAL_LIBRARY;
         reachedDatabase = true;
-        databaseRead = true;
       }
     } catch {
       stored = readLegacyLocal();
     }
-    if (revision !== seen) return;
+    // A restore or a reload replaced the library while this was reading.
+    if (databaseRead) return;
     if (reachedDatabase && !hasPedals(stored)) {
       const legacy = hasPedals(readLegacyLocal()) ? readLegacyLocal() : await readLegacyIndexed();
-      if (revision !== seen) return;
+      if (databaseRead) return;
       if (hasPedals(legacy)) {
-        if (revision !== seen) return;
-        adopt(legacy);
+        databaseRead = true;
+        adopt(early.reduce((library, edit) => edit(library), legacy));
+        early = [];
         await flushPedalLibrary();
         try {
           window.localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -277,9 +283,18 @@ export function hydratePedalLibrary() {
         return;
       }
     }
-    if (revision !== seen) return;
-    adopt(stored);
-    savedRevision = revision;
+    if (!reachedDatabase) {
+      if (revision !== seen) return;
+      adopt(stored);
+      savedRevision = revision;
+      return;
+    }
+    databaseRead = true;
+    const edits = early;
+    early = [];
+    adopt(edits.reduce((library, edit) => edit(library), stored));
+    if (edits.length === 0) savedRevision = revision;
+    else if (autosave) void savePedalLibrary();
   })();
   return hydrating;
 }
@@ -300,17 +315,17 @@ export function getPedalServerSnapshot() {
 
 export function savePedal(pedal: Pedal) {
   ensureLoaded();
-  publish(withPedal(current, pedal));
+  publish((library) => withPedal(library, pedal));
 }
 
 export function addPedalToConnector(connectorId: number, pedalId: string) {
   ensureLoaded();
-  publish(withAddedPedal(current, connectorId, pedalId));
+  publish((library) => withAddedPedal(library, connectorId, pedalId));
 }
 
 export function removePedalFromConnector(connectorId: number, index: number) {
   ensureLoaded();
-  publish(withRemovedPedal(current, connectorId, index));
+  publish((library) => withRemovedPedal(library, connectorId, index));
 }
 
 export function withStereoLink(library: PedalLibrary, left: number, right: number, keep: "left" | "right"): PedalLibrary {
@@ -336,12 +351,12 @@ export function withoutStereoLink(library: PedalLibrary, connectorId: number): P
 
 export function linkConnectors(left: number, right: number, keep: "left" | "right") {
   ensureLoaded();
-  publish(withStereoLink(current, left, right, keep));
+  publish((library) => withStereoLink(library, left, right, keep));
 }
 
 export function unlinkConnectors(connectorId: number) {
   ensureLoaded();
-  publish(withoutStereoLink(current, connectorId));
+  publish((library) => withoutStereoLink(library, connectorId));
 }
 
 export function chainChoiceFor(library: PedalLibrary, left: number, right: number) {

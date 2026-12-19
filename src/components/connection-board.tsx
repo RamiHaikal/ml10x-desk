@@ -94,6 +94,8 @@ import {
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 200;
 const ZOOM_STEP = 25;
+/** A press that moves less than this is a click, not a drag. */
+const DRAG_START = 4;
 const DEFAULT_BOARD_POS = { x: 24, y: 24 };
 
 function nextZoom(current: number, delta: number) {
@@ -313,6 +315,8 @@ export function ConnectionBoard({
     origins: Record<number, Point>;
     fromBench: boolean;
     pointerId: number;
+    /** Where the press began, until it has moved far enough to be a drag. */
+    press: Point | null;
   } | null>(null);
   const marqueeDrag = useRef<Point | null>(null);
   const marqueeAdditive = useRef(false);
@@ -665,7 +669,7 @@ export function ConnectionBoard({
     }
     function onWindowPointerMove(event: globalThis.PointerEvent) {
       const active = drag.current;
-      if (!active || active.pointerId !== event.pointerId) return;
+      if (!active || active.pointerId !== event.pointerId || !dragStarted(event.clientX, event.clientY)) return;
       const onBench = pointInElement(event.clientX, event.clientY, benchRef.current);
       overBench.current = onBench;
       setBenchHot(onBench);
@@ -796,6 +800,13 @@ export function ConnectionBoard({
   undoRef.current = undo;
   redoRef.current = redo;
 
+  function dragStarted(clientX: number, clientY: number) {
+    const active = drag.current;
+    if (!active) return false;
+    if (active.press && Math.hypot(clientX - active.press.x, clientY - active.press.y) >= DRAG_START) active.press = null;
+    return active.press === null;
+  }
+
   function placedMove(clientX: number, clientY: number) {
     const active = drag.current;
     if (!active || active.fromBench) return null;
@@ -820,6 +831,11 @@ export function ConnectionBoard({
   function finishBoardDrag(clientX: number, clientY: number) {
     const active = drag.current;
     if (!active || active.fromBench) return;
+    if (!dragStarted(clientX, clientY)) {
+      drag.current = null;
+      clearDragChrome();
+      return;
+    }
     const currentNodes = nodesRef.current;
     const currentConnections = connectionsRef.current;
     const currentPositions = positionsRef.current;
@@ -901,10 +917,10 @@ export function ConnectionBoard({
         origins: fromBench ? {} : { [group]: pos },
         fromBench,
         pointerId: event.pointerId,
+        press: { x: event.clientX, y: event.clientY },
       };
       overBench.current = fromBench || pointInElement(event.clientX, event.clientY, benchRef.current);
       setBenchHot(overBench.current);
-      setBenchLift({ group, x: event.clientX, y: event.clientY });
       try {
         event.currentTarget.setPointerCapture(event.pointerId);
       } catch {
@@ -921,6 +937,7 @@ export function ConnectionBoard({
       origins: { [group]: pos },
       fromBench: false,
       pointerId: event.pointerId,
+      press: { x: event.clientX, y: event.clientY },
     };
     overBench.current = false;
     setBenchHot(false);
@@ -933,7 +950,7 @@ export function ConnectionBoard({
 
   function pointerMove(event: PointerEvent<HTMLElement>) {
     const active = drag.current;
-    if (!active || active.pointerId !== event.pointerId) return;
+    if (!active || active.pointerId !== event.pointerId || !dragStarted(event.clientX, event.clientY)) return;
     const onBench = pointInElement(event.clientX, event.clientY, benchRef.current);
     overBench.current = onBench;
     setBenchHot(onBench);

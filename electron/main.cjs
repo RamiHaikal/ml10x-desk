@@ -64,13 +64,33 @@ function seedDatabase(nodeExe) {
   if (created.status !== 0) throw new Error("Could not create the desk database.");
 }
 
-function freePort(start) {
+/** Windows lets 127.0.0.1 be bound on a port another program holds on every address. Ask it. */
+function answers(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: "127.0.0.1", port });
+    const done = (taken) => {
+      socket.destroy();
+      resolve(taken);
+    };
+    socket.setTimeout(1000, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+async function freePort(start) {
+  const taken = await answers(start);
   return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", () => {
+    const next = () => {
       if (start >= START_PORT + 20) reject(new Error("No free port for the desk server."));
       else resolve(freePort(start + 1));
-    });
+    };
+    if (taken) {
+      next();
+      return;
+    }
+    const probe = net.createServer();
+    probe.once("error", next);
     probe.once("listening", () => {
       const address = probe.address();
       const port = typeof address === "object" && address ? address.port : start;
@@ -107,6 +127,14 @@ function waitForServer(port) {
   });
 }
 
+/**
+ * The server ends when its stdin closes, which Windows does even if this app is
+ * killed. Left running, it would hold the port, and the next start would move to
+ * another one, where the browser settings (skin, hidden names) are not found.
+ */
+const SERVER_BOOT =
+  "process.stdin.on('end',()=>process.exit()).on('error',()=>process.exit()).resume();require(process.env.ML10X_SERVER_JS)";
+
 async function startServer() {
   const root = bundleRoot();
   const nodeExe = path.join(root, "node", "node.exe");
@@ -117,16 +145,17 @@ async function startServer() {
   }
   seedDatabase(nodeExe);
   const port = await freePort(START_PORT);
-  serverProcess = spawn(nodeExe, [serverJs], {
+  serverProcess = spawn(nodeExe, ["-e", SERVER_BOOT], {
     cwd: standalone,
     windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
     env: {
       ...process.env,
       NODE_ENV: "production",
       PORT: String(port),
       HOSTNAME: "127.0.0.1",
       ML10X_DATA_DIR: dataDirectory(),
+      ML10X_SERVER_JS: serverJs,
     },
   });
   serverProcess.stdout?.on("data", writeServerLog);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   activePreset,
   bypassToWrite,
@@ -66,6 +66,9 @@ export function useDeviceMemory() {
   const busy = useRef(false);
   const generation = useRef(0);
   const queuedName = useRef<string | null | undefined>(undefined);
+  /** The last preset or bank asked for while the pedal was busy. It opens when the pedal is free. */
+  const queuedOpen = useRef<(() => void) | null>(null);
+  const readDeviceRef = useRef<(preferredName: string | null) => Promise<void>>(async () => {});
   const sessionRef = useRef<Ml10xSession | null>(null);
   /** A pedal backup or restore skips per-message redraws so a reply is not missed. */
   const holdMemory = useRef(false);
@@ -92,6 +95,21 @@ export function useDeviceMemory() {
     recordLiveBypass(liveBypassAfterLoad(liveBypassRef.current, snapshot, loaded));
   }, [recordLiveBypass]);
 
+  /** Free the pedal and start what was asked for meanwhile. A disconnect since then already did. */
+  const finish = useCallback((token: number) => {
+    if (generation.current !== token) return;
+    busy.current = false;
+    const open = queuedOpen.current;
+    queuedOpen.current = null;
+    if (queuedName.current !== undefined) {
+      const nextName = queuedName.current;
+      queuedName.current = undefined;
+      void readDeviceRef.current(nextName);
+      return;
+    }
+    open?.();
+  }, []);
+
   const closeSession = useCallback(() => {
     sessionRef.current?.leave();
     sessionRef.current = null;
@@ -106,6 +124,7 @@ export function useDeviceMemory() {
   const releaseDevice = useCallback(() => {
     generation.current += 1;
     queuedName.current = undefined;
+    queuedOpen.current = null;
     closeSession();
     busy.current = false;
     const blank = emptyMemory();
@@ -254,22 +273,25 @@ export function useDeviceMemory() {
       setDetail(caught instanceof Error ? caught.message : "The browser refused MIDI access.");
     } finally {
       if (abandoned()) return;
-      busy.current = false;
-      if (queuedName.current !== undefined) {
-        const nextName = queuedName.current;
-        queuedName.current = undefined;
-        void readDevice(nextName);
-      }
+      finish(token);
     }
-  }, [closeSession, presetLoaded, recordLiveBypass]);
+  }, [closeSession, finish, presetLoaded, recordLiveBypass]);
+  useEffect(() => {
+    readDeviceRef.current = readDevice;
+  }, [readDevice]);
 
-  const loadPreset = useCallback(async (preferredName: string | null, bank: number, preset: number) => {
+  const loadPreset = useCallback(async function open(
+    preferredName: string | null,
+    bank: number,
+    preset: number,
+  ): Promise<void> {
     if (busy.current) {
+      queuedOpen.current = () => void open(preferredName, bank, preset);
       setPresetFocus({
         bank,
         preset,
-        phase: "error",
-        detail: "The pedal is still finishing the connection read.",
+        phase: "loading",
+        detail: `Loading bank ${bank + 1}, preset ${preset}…`,
       });
       return;
     }
@@ -297,6 +319,9 @@ export function useDeviceMemory() {
     try {
       const result = await session.loadPreset(bank, preset);
       if (abandoned()) return;
+      if (result.ok) presetLoaded(session.memory, bank, preset);
+      // Another preset was picked meanwhile. It opens next, so leave it on screen.
+      if (queuedOpen.current) return;
       if (!result.ok) {
         setPresetFocus({
           bank,
@@ -309,7 +334,6 @@ export function useDeviceMemory() {
         });
         return;
       }
-      presetLoaded(session.memory, bank, preset);
       setPresetFocus({
         bank,
         preset,
@@ -320,7 +344,7 @@ export function useDeviceMemory() {
             : `Bank ${bank + 1}, preset ${preset} has ${result.connections} connection${result.connections === 1 ? "" : "s"}.`,
       });
     } catch (caught) {
-      if (abandoned()) return;
+      if (abandoned() || queuedOpen.current) return;
       setPresetFocus({
         bank,
         preset,
@@ -329,17 +353,15 @@ export function useDeviceMemory() {
       });
     } finally {
       if (abandoned()) return;
-      busy.current = false;
-      if (queuedName.current !== undefined) {
-        const nextName = queuedName.current;
-        queuedName.current = undefined;
-        void readDevice(nextName);
-      }
+      finish(token);
     }
-  }, [readDevice, presetLoaded]);
+  }, [finish, presetLoaded]);
 
-  const loadBank = useCallback(async (preferredName: string | null, bank: number) => {
-    if (busy.current) return;
+  const loadBank = useCallback(async function open(preferredName: string | null, bank: number): Promise<void> {
+    if (busy.current) {
+      queuedOpen.current = () => void open(preferredName, bank);
+      return;
+    }
     const session = sessionRef.current;
     if (!session || (preferredName !== null && portNameRef.current !== preferredName)) {
       setPresetFocus({
@@ -366,6 +388,8 @@ export function useDeviceMemory() {
     try {
       const result = await session.loadBank(bank);
       if (abandoned()) return;
+      if (result.ok) presetLoaded(session.memory, bank, 0);
+      if (queuedOpen.current) return;
       if (!result.ok) {
         setPresetFocus({
           bank,
@@ -378,7 +402,6 @@ export function useDeviceMemory() {
         });
         return;
       }
-      presetLoaded(session.memory, bank, 0);
       const presetLine =
         result.connections === null
           ? ""
@@ -392,7 +415,7 @@ export function useDeviceMemory() {
         detail: `Bank ${bank + 1} loaded ${result.named} named preset${result.named === 1 ? "" : "s"}.${presetLine}`,
       });
     } catch (caught) {
-      if (abandoned()) return;
+      if (abandoned() || queuedOpen.current) return;
       setPresetFocus({
         bank,
         preset: 0,
@@ -402,14 +425,9 @@ export function useDeviceMemory() {
     } finally {
       if (abandoned()) return;
       setBankLoading(null);
-      busy.current = false;
-      if (queuedName.current !== undefined) {
-        const nextName = queuedName.current;
-        queuedName.current = undefined;
-        void readDevice(nextName);
-      }
+      finish(token);
     }
-  }, [readDevice, presetLoaded]);
+  }, [finish, presetLoaded]);
 
   const saveConnectorNames = useCallback(async (
     names: Readonly<Record<number, string>>,
@@ -456,6 +474,7 @@ export function useDeviceMemory() {
           : options.loopBypassPersistent,
     };
     if (!session.saveControllerSettings(next)) return "unavailable" as const;
+    const token = generation.current;
     busy.current = true;
     try {
       const result = await session.confirmControllerSettings(next);
@@ -463,9 +482,9 @@ export function useDeviceMemory() {
       if (result === "different") return "different" as const;
       return "unverified" as const;
     } finally {
-      busy.current = false;
+      finish(token);
     }
-  }, []);
+  }, [finish]);
 
   const savePreset = useCallback(async (
     bank: number,
@@ -477,6 +496,7 @@ export function useDeviceMemory() {
     const session = sessionRef.current;
     const current = session?.memory;
     if (!session || !current || busy.current || current.packets === 0) return "unavailable" as const;
+    const token = generation.current;
     busy.current = true;
     try {
       const result = await session.savePreset(bank, presetNumber, connections, name, { bypass });
@@ -484,9 +504,9 @@ export function useDeviceMemory() {
       presetLoaded(session.memory, bank, presetNumber);
       return result;
     } finally {
-      busy.current = false;
+      finish(token);
     }
-  }, [presetLoaded]);
+  }, [finish, presetLoaded]);
 
   /** Wait for a read or save already under way. False when it is still going after 20 s. */
   const whenIdle = useCallback(async () => {
@@ -506,6 +526,7 @@ export function useDeviceMemory() {
     if (busy.current) return failed("The pedal is still busy. Try again in a moment.");
     if ((session.memory.uuid ?? "") !== draft.uuid) return failed("A different pedal is connected.");
     const { bank, preset } = draft;
+    const token = generation.current;
     busy.current = true;
     try {
       if (session.openBank !== bank && !(await session.loadBank(bank)).ok) return failed("The pedal did not open that bank.");
@@ -522,9 +543,9 @@ export function useDeviceMemory() {
       if (result !== "saved") return failed("The pedal did not accept all of it.");
       return { ok: true as const, text: "", replaced };
     } finally {
-      busy.current = false;
+      finish(token);
     }
-  }, [presetLoaded]);
+  }, [finish, presetLoaded]);
 
   /** Live engage or bypass of one loop. Nothing is stored in the preset. */
   const sendLoopBypass = useCallback((group: number, bypassed: boolean) => {
@@ -535,20 +556,39 @@ export function useDeviceMemory() {
     return true;
   }, [recordLiveBypass]);
 
+  /** After a backup or restore: show what the session holds and the preset it reopened. */
+  const endTransfer = useCallback((session: Ml10xSession, token: number) => {
+    holdMemory.current = false;
+    if (generation.current !== token) return;
+    setMemory(session.memory);
+    const open = session.openPreset;
+    if (open) {
+      presetLoaded(session.memory, open.bank, open.preset);
+      const read = session.memory.presets.some(
+        (item) => item.bank === open.bank && item.preset === open.preset && item.hasBody,
+      );
+      setActiveBank(open.bank);
+      setPresetFocus({
+        ...open,
+        phase: read ? "done" : "error",
+        detail: read ? "" : `Bank ${open.bank + 1}, preset ${open.preset} did not send its connections.`,
+      });
+    }
+    finish(token);
+  }, [finish, presetLoaded]);
+
   const capturePedal = useCallback(async (onProgress?: (progress: PedalTransferProgress) => void) => {
     const session = sessionRef.current;
     if (!session || busy.current || session.memory.packets === 0) return { ok: false as const, reason: "unavailable" as const };
+    const token = generation.current;
     busy.current = true;
     holdMemory.current = true;
     try {
       return await session.capturePedal(onProgress);
     } finally {
-      holdMemory.current = false;
-      busy.current = false;
-      setMemory(session.memory);
-      presetLoaded(session.memory);
+      endTransfer(session, token);
     }
-  }, [presetLoaded]);
+  }, [endTransfer]);
 
   const restorePedal = useCallback(async (
     pedal: CapturedPedal,
@@ -556,17 +596,15 @@ export function useDeviceMemory() {
   ) => {
     const session = sessionRef.current;
     if (!session || busy.current || session.memory.packets === 0) return { ok: false as const, reason: "unavailable" as const };
+    const token = generation.current;
     busy.current = true;
     holdMemory.current = true;
     try {
       return await session.restorePedal(pedal, onProgress);
     } finally {
-      holdMemory.current = false;
-      busy.current = false;
-      setMemory(session.memory);
-      presetLoaded(session.memory);
+      endTransfer(session, token);
     }
-  }, [presetLoaded]);
+  }, [endTransfer]);
 
   const cancelPedalTransfer = useCallback(() => {
     sessionRef.current?.requestCancel();

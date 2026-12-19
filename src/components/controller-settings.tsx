@@ -444,7 +444,7 @@ export function ControllerSettings() {
             data-changed={changed ? "" : undefined}
             className={
               "h-8 border-transparent bg-transparent shadow-none hover:border-input dark:bg-transparent " +
-              (screen ? "w-14 text-center font-mono uppercase " : "pr-11 ") +
+              (screen ? "w-14 text-center font-mono " : "pr-11 ") +
               (changed ? "bg-primary/10 dark:bg-primary/15" : "")
             }
             onChange={(event) => draft.setName(field, connector.id, cleanName(event.target.value, limit))}

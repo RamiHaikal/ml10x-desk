@@ -25,6 +25,7 @@ import {
   type PresetMemory,
   bypassToWrite,
   savedLoopBypass,
+  settleBypass,
 } from "@/lib/ml10x-memory";
 import { boardLayoutEpoch, subscribeBoardLayouts } from "@/lib/board-layout-store";
 import { archivePresetRevision } from "@/lib/preset-revision-store";
@@ -135,23 +136,24 @@ function BankPresets({
     if (!focus || bank === null || focus.bank !== bank) return;
     const option = document.getElementById(`preset-${focus.bank}-${focus.preset}`);
     if (!option) return;
-    const reveal = () => {
-      option.scrollIntoView({ block: "nearest" });
+    const reveal = (block: ScrollLogicalPosition) => {
+      option.scrollIntoView({ block });
       const active = document.activeElement;
       if (!(active instanceof HTMLElement) || active.dataset.presetOption !== "true") return;
       option.focus();
     };
-    const hidden = option.closest("[hidden]");
-    if (!hidden) {
-      reveal();
-      return;
-    }
-    const observer = new MutationObserver(() => {
-      if (option.closest("[hidden]")) return;
-      reveal();
-      observer.disconnect();
+    const list = option.closest("ul");
+    if (!list) return;
+    // A hidden tab loses the list's scroll position. Find the preset again each time the
+    // list is shown, once it has its height: before that there is nothing to scroll within.
+    let shown = list.clientHeight > 0;
+    if (shown) reveal("nearest");
+    const observer = new ResizeObserver(() => {
+      const visible = list.clientHeight > 0;
+      if (visible && !shown) reveal("center");
+      shown = visible;
     });
-    observer.observe(hidden, { attributes: true, attributeFilter: ["hidden"] });
+    observer.observe(list);
     return () => observer.disconnect();
   }, [bank, focus]);
 
@@ -396,6 +398,22 @@ function PresetConnections({
     else dropPresetDraft(at);
   }, [bodyReady, uuid, focusBank, focusPreset, dirty, draft, draftName, draftBypass]);
 
+  // Undo, Redo, and Earlier saves can bring back links from before the preset was advanced.
+  const draftAdvanced = openPreset?.advanced === true || presetNeedsAdvanced(draft);
+  if (draftAdvanced && draft.some((connection) => !connection.engaged)) {
+    const settled = settleBypass(draft, draftBypass, true);
+    setDraft(settled.connections);
+    setDraftBypass(settled.bypass);
+  }
+
+  /** New wiring from an edit. Crossing between simple and advanced takes the loop bypass along. */
+  function editWires(next: readonly Connection[]) {
+    const settled = settleBypass(next, draftBypass, openPreset?.advanced === true || presetNeedsAdvanced(next));
+    setDraft(settled.connections);
+    setDraftBypass(settled.bypass);
+    clearStatus();
+  }
+
   if (!focus) {
     return (
       <section className="flex h-full min-h-0 flex-col justify-center overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
@@ -577,20 +595,17 @@ function PresetConnections({
               if (draft.length >= limit) setStatus({ tone: "info", text: `This preset already has ${limit} connections.` });
               return false;
             }
-            setDraft(next);
-            clearStatus();
+            editWires(next);
             return true;
           }}
           onRemove={(index) => {
-            setDraft(withoutConnection(draft, index));
-            clearStatus();
+            editWires(withoutConnection(draft, index));
             return true;
           }}
           onReplace={(index, connection) => {
             const next = replaceConnection(draft, index, connection);
             if (next === draft) return false;
-            setDraft(next);
-            clearStatus();
+            editWires(next);
             return true;
           }}
           onRestore={(next) => {
@@ -603,8 +618,7 @@ function PresetConnections({
           }}
           onClear={() => {
             if (draft.length === 0) return false;
-            setDraft([]);
-            clearStatus();
+            editWires([]);
             return true;
           }}
         />

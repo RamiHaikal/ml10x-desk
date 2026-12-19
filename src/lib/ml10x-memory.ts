@@ -238,6 +238,38 @@ export function bypassToWrite(
   return bypass !== savedLoopBypass(stored) ? bypass : undefined;
 }
 
+/** Loops a simple wiring bypasses. The flag on a link belongs to the loop it feeds. */
+export function linkBypass(connections: readonly Connection[]) {
+  return connections.reduce(
+    (mask, connection) => (connection.engaged ? mask : withLoopBypass(mask, connection.to, true)),
+    0,
+  );
+}
+
+/**
+ * Keep loop bypass where the save will look for it. A simple preset keeps it on
+ * each link, an advanced one in field 19, and advanced links have no flag: the
+ * pedal reads them back as engaged. Wiring that crosses over takes its bypass along.
+ */
+export function settleBypass(connections: readonly Connection[], bypass: number, advanced: boolean) {
+  if (advanced) {
+    if (connections.every((connection) => connection.engaged)) return { connections: [...connections], bypass };
+    return {
+      connections: connections.map((connection) => ({ ...connection, engaged: true })),
+      bypass: bypass | linkBypass(connections),
+    };
+  }
+  if ((bypass & LOOP_BYPASS_MASK) === 0) return { connections: [...connections], bypass: 0 };
+  return {
+    connections: connections.map((connection) =>
+      isLoopGroup(connection.to) && (bypass & (1 << connection.to)) !== 0
+        ? { ...connection, engaged: false }
+        : connection,
+    ),
+    bypass: 0,
+  };
+}
+
 export function loopsInMask(mask: number) {
   return [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter((group) => (mask & (1 << group)) !== 0);
 }
@@ -259,10 +291,7 @@ export function liveBypassAfterLoad(
 ) {
   if (memory.loopBypassPersistent !== false || !preset) return current;
   if (preset.advanced === true) return savedLoopBypass(preset);
-  return preset.connections.reduce(
-    (mask, connection) => (connection.engaged ? mask : withLoopBypass(mask, connection.to, true)),
-    0,
-  );
+  return linkBypass(preset.connections);
 }
 
 /**
@@ -976,7 +1005,10 @@ export function namedPresets(memory: DeviceMemory, bank: number) {
   return memory.presets.filter((preset) => preset.bank === bank && preset.name.trim().length > 0);
 }
 
-/** The connect read includes one routing body: the preset the pedal is using. */
+/**
+ * The connect read includes one routing body: the preset the pedal is using. Only
+ * true of that read. Once others have been loaded, ask the session's `openPreset`.
+ */
 export function activePreset(memory: DeviceMemory) {
   return memory.presets.filter((preset) => preset.hasBody).at(-1) ?? null;
 }
