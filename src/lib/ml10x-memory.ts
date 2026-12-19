@@ -225,9 +225,31 @@ export function savedLoopBypass(preset: Pick<PresetMemory, "advanced" | "bypass"
   return (preset.bypass ?? 0) & LOOP_BYPASS_MASK;
 }
 
+export function loopsInMask(mask: number) {
+  return [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter((group) => (mask & (1 << group)) !== 0);
+}
+
 export function withLoopBypass(mask: number, group: number, bypassed: boolean) {
   if (!isLoopGroup(group)) return mask;
   return bypassed ? mask | (1 << group) : mask & ~(1 << group);
+}
+
+/**
+ * Which loops are off on the pedal right now, as far as the desk can tell. The
+ * pedal never reports it. With Loop bypass panel on, loading a preset leaves the
+ * live state alone; with it off, the preset's saved bypass replaces it.
+ */
+export function liveBypassAfterLoad(
+  current: number,
+  memory: Pick<DeviceMemory, "loopBypassPersistent">,
+  preset: Pick<PresetMemory, "advanced" | "bypass" | "connections"> | null | undefined,
+) {
+  if (memory.loopBypassPersistent !== false || !preset) return current;
+  if (preset.advanced === true) return savedLoopBypass(preset);
+  return preset.connections.reduce(
+    (mask, connection) => (connection.engaged ? mask : withLoopBypass(mask, connection.to, true)),
+    0,
+  );
 }
 
 /**

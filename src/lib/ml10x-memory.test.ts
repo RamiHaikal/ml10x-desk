@@ -17,6 +17,7 @@ import {
   connectorName,
   emptyMemory,
   keepOpenBankNames,
+  liveBypassAfterLoad,
   mergeBankNames,
   outputSumFieldId,
   parseSysex,
@@ -536,5 +537,30 @@ describe("saved loop bypass", () => {
     assert.equal(withLoopBypass(0, 9, true), 0x200);
     assert.equal(withLoopBypass(0x210, 9, false), 0x10);
     assert.equal(withLoopBypass(0x10, 2, true), 0x10);
+  });
+});
+
+describe("liveBypassAfterLoad", () => {
+  const advanced = { advanced: true, bypass: 0x3fff, connections: [] };
+
+  it("keeps the live state while the Loop bypass panel is on or unknown", () => {
+    assert.equal(liveBypassAfterLoad(1 << 9, { loopBypassPersistent: true }, advanced), 1 << 9);
+    assert.equal(liveBypassAfterLoad(1 << 9, { loopBypassPersistent: null }, advanced), 1 << 9);
+  });
+
+  it("takes the loops the preset saved when the panel is off", () => {
+    assert.equal(liveBypassAfterLoad(1 << 9, { loopBypassPersistent: false }, advanced), 0x3ff0);
+    assert.equal(liveBypassAfterLoad(1 << 9, { loopBypassPersistent: false }, { ...advanced, bypass: 0 }), 0);
+    assert.equal(liveBypassAfterLoad(1 << 9, { loopBypassPersistent: false }, null), 1 << 9);
+  });
+
+  it("reads a simple preset's bypass from its links", () => {
+    const connections = [
+      { from: 0, to: 4, engaged: false },
+      { from: 4, to: 2, engaged: false },
+      { from: 1, to: 9, engaged: true },
+    ];
+    const simple = { advanced: false, bypass: null, connections };
+    assert.equal(liveBypassAfterLoad(0, { loopBypassPersistent: false }, simple), 1 << 4);
   });
 });

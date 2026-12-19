@@ -1,7 +1,8 @@
 "use client";
 
 import type { CSSProperties, PointerEvent } from "react";
-import { AudioLines, GitMerge } from "lucide-react";
+import { AudioLines, GitMerge, TriangleAlert } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import type { BoardNode } from "@/lib/board-session";
 import { connectionSumSlot, isInputGroup, isOutputGroup, type Connection } from "@/lib/ml10x-memory";
 import { pedalLabel, type Pedal } from "@/lib/pedal-library";
@@ -20,6 +21,7 @@ export function JackCard({
   traced,
   unused,
   ports,
+  live,
   onAdd,
   onBeginWire,
   onMoveWire,
@@ -38,6 +40,8 @@ export function JackCard({
   traced: Connection | null;
   unused: boolean;
   ports: boolean;
+  /** Live on/off for the loop on this card. Absent on inputs, outputs, and unused cards. */
+  live?: { on: boolean; disabled: boolean; risky: boolean; onChange: (on: boolean) => void };
   onAdd?: (connection: Connection) => void;
   onBeginWire?: (event: PointerEvent<HTMLElement>) => void;
   onMoveWire?: (event: PointerEvent<HTMLElement>) => void;
@@ -127,6 +131,7 @@ export function JackCard({
       data-unused={unused ? "true" : "false"}
       data-selected={selected ? "true" : "false"}
       data-trace-role={traceRole ?? undefined}
+      data-live={live ? (live.on ? "on" : "off") : undefined}
       className={`${traceRole ? "z-30" : "z-10"} w-fit cursor-grab touch-none rounded-md bg-card p-0.5 select-none active:cursor-grabbing ${faded ? "opacity-45" : ""} ${frame} ${className}`}
       style={style}
       onPointerDown={onPointerDown}
@@ -144,6 +149,28 @@ export function JackCard({
           }`}
         >
           {traceRole === "both" ? "From · To" : traceRole === "from" ? "From" : "To"}
+        </span>
+      ) : null}
+      {live ? (
+        // Straddles the top edge so the card keeps its size and its ports stay put.
+        <span
+          className="absolute -top-2 right-0 z-30 flex items-center gap-0.5"
+          title={`${live.on ? "On. Click to bypass" : "Bypassed. Click to turn on"} on the pedal now. Not saved in the preset.${
+            live.on && live.risky ? " Bypassing it can cause feedback with this wiring. Turn your volume down first." : ""
+          }`}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {live.on && live.risky ? (
+            <TriangleAlert data-live-risk="" className="size-3.5 rounded-sm bg-card text-destructive" aria-hidden="true" />
+          ) : null}
+          <Switch
+            checked={live.on}
+            disabled={live.disabled}
+            aria-label={`${name} on now`}
+            data-card-live={node.tipGroup}
+            className="relative h-4 w-7 shadow-sm ring-2 ring-card after:absolute after:-inset-1 data-unchecked:bg-muted-foreground [&>[data-slot=switch-thumb]]:size-3 [&>[data-slot=switch-thumb]]:data-checked:translate-x-2.5"
+            onCheckedChange={live.onChange}
+          />
         </span>
       ) : null}
       {ports ? (
@@ -205,7 +232,7 @@ export function JackCard({
       ) : null}
       {pedals.length > 0 ? (
         <span className="relative block">
-          <span className="flex items-center gap-0.5">
+          <span className={`flex items-center gap-0.5 ${live && !live.on ? "opacity-35 grayscale" : ""}`}>
             {pedals.map((pedal, index) => (
               <span key={`${pedal.id}-${index}`} className="flex items-center gap-0.5">
                 {index > 0 ? (
@@ -223,7 +250,7 @@ export function JackCard({
         </span>
       ) : (
         <span
-          className={`block text-xs leading-4 whitespace-nowrap ${
+          className={`block text-xs leading-4 whitespace-nowrap ${live && !live.on ? "opacity-45" : ""} ${
             // An output card without a photo keeps its main and trail marks clear of the name.
             ports && (tipIsOutput || ringIsOutput)
               ? node.ringGroup === null

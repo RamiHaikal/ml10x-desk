@@ -4,6 +4,9 @@ import { useCallback, useRef, useState } from "react";
 import {
   activePreset,
   emptyMemory,
+  liveBypassAfterLoad,
+  LOOP_BYPASS_MASK,
+  withLoopBypass,
   type Connection,
   type DeviceMemory,
 } from "@/lib/ml10x-memory";
@@ -26,6 +29,19 @@ function portName(port: MIDIPort) {
   return port.name?.trim() || "Untitled port";
 }
 
+/** Loops this desk last switched off, kept so reopening the window still shows them. */
+const LIVE_BYPASS_KEY = "ml10x-desk.live-bypass";
+
+/** Stored as `mask@bank.preset`, the preset being the one that was loaded at the time. */
+function storedLiveBypass() {
+  try {
+    const [mask, preset = ""] = (window.localStorage.getItem(LIVE_BYPASS_KEY) ?? "").split("@");
+    return { mask: Number(mask) & LOOP_BYPASS_MASK, preset };
+  } catch {
+    return { mask: 0, preset: "" };
+  }
+}
+
 type LivePort = {
   input: MIDIInput;
   handler: (event: MIDIMessageEvent) => void;
@@ -41,6 +57,10 @@ export function useDeviceMemory() {
   const [presetFocus, setPresetFocus] = useState<PresetFocus | null>(null);
   const [activeBank, setActiveBank] = useState<number | null>(null);
   const [bankLoading, setBankLoading] = useState<number | null>(null);
+  /** Loops off on the pedal now, one bit per jack. The desk's own record: the pedal does not report it. */
+  const [liveBypass, setLiveBypass] = useState(0);
+  const liveBypassRef = useRef(0);
+  const livePresetRef = useRef("");
   const busy = useRef(false);
   const generation = useRef(0);
   const queuedName = useRef<string | null | undefined>(undefined);
@@ -49,6 +69,26 @@ export function useDeviceMemory() {
   const holdMemory = useRef(false);
   const portRef = useRef<LivePort | null>(null);
   const portNameRef = useRef<string | null>(null);
+
+  const recordLiveBypass = useCallback((mask: number) => {
+    liveBypassRef.current = mask;
+    setLiveBypass(mask);
+    try {
+      window.localStorage.setItem(LIVE_BYPASS_KEY, `${mask}@${livePresetRef.current}`);
+    } catch {
+      // Storage can be blocked. The record still holds for this visit.
+    }
+  }, []);
+
+  /** The pedal just loaded this preset (or, without one, the last preset it sent). */
+  const presetLoaded = useCallback((snapshot: DeviceMemory, bank?: number, preset?: number) => {
+    const loaded =
+      bank === undefined
+        ? activePreset(snapshot)
+        : snapshot.presets.find((item) => item.bank === bank && item.preset === preset && item.hasBody);
+    if (loaded) livePresetRef.current = `${loaded.bank}.${loaded.preset}`;
+    recordLiveBypass(liveBypassAfterLoad(liveBypassRef.current, snapshot, loaded));
+  }, [recordLiveBypass]);
 
   const closeSession = useCallback(() => {
     sessionRef.current?.leave();
@@ -173,6 +213,16 @@ export function useDeviceMemory() {
 
       const snapshot = session.memory;
       setActiveBank(result.openBank);
+      // Connecting does not reload the preset, so the last record still holds if the pedal is on the same one.
+      const stored = storedLiveBypass();
+      const current = activePreset(snapshot);
+      liveBypassRef.current = stored.mask;
+      if (current && stored.preset === `${current.bank}.${current.preset}`) {
+        livePresetRef.current = stored.preset;
+        recordLiveBypass(stored.mask);
+      } else {
+        presetLoaded(snapshot);
+      }
       setMemory(snapshot);
       const open = activePreset(snapshot);
       if (open) {
@@ -209,7 +259,7 @@ export function useDeviceMemory() {
         void readDevice(nextName);
       }
     }
-  }, [closeSession]);
+  }, [closeSession, presetLoaded, recordLiveBypass]);
 
   const loadPreset = useCallback(async (preferredName: string | null, bank: number, preset: number) => {
     if (busy.current) {
@@ -257,6 +307,7 @@ export function useDeviceMemory() {
         });
         return;
       }
+      presetLoaded(session.memory, bank, preset);
       setPresetFocus({
         bank,
         preset,
@@ -283,7 +334,7 @@ export function useDeviceMemory() {
         void readDevice(nextName);
       }
     }
-  }, [readDevice]);
+  }, [readDevice, presetLoaded]);
 
   const loadBank = useCallback(async (preferredName: string | null, bank: number) => {
     if (busy.current) return;
@@ -325,6 +376,7 @@ export function useDeviceMemory() {
         });
         return;
       }
+      presetLoaded(session.memory, bank, 0);
       const presetLine =
         result.connections === null
           ? ""
@@ -355,7 +407,7 @@ export function useDeviceMemory() {
         void readDevice(nextName);
       }
     }
-  }, [readDevice]);
+  }, [readDevice, presetLoaded]);
 
   const saveConnectorNames = useCallback(async (
     names: Readonly<Record<number, string>>,
@@ -427,18 +479,21 @@ export function useDeviceMemory() {
     try {
       const result = await session.savePreset(bank, presetNumber, connections, name, { bypass });
       if (result === "busy" || result === "cancelled") return "unavailable" as const;
+      presetLoaded(session.memory, bank, presetNumber);
       return result;
     } finally {
       busy.current = false;
     }
-  }, []);
+  }, [presetLoaded]);
 
   /** Live engage or bypass of one loop. Nothing is stored in the preset. */
   const sendLoopBypass = useCallback((group: number, bypassed: boolean) => {
     const session = sessionRef.current;
     if (!session || busy.current || session.memory.packets === 0) return false;
-    return session.sendLoopBypass(group, bypassed);
-  }, []);
+    if (!session.sendLoopBypass(group, bypassed)) return false;
+    recordLiveBypass(withLoopBypass(liveBypassRef.current, group, bypassed));
+    return true;
+  }, [recordLiveBypass]);
 
   const capturePedal = useCallback(async (onProgress?: (progress: PedalTransferProgress) => void) => {
     const session = sessionRef.current;
@@ -451,8 +506,9 @@ export function useDeviceMemory() {
       holdMemory.current = false;
       busy.current = false;
       setMemory(session.memory);
+      presetLoaded(session.memory);
     }
-  }, []);
+  }, [presetLoaded]);
 
   const restorePedal = useCallback(async (
     pedal: CapturedPedal,
@@ -468,8 +524,9 @@ export function useDeviceMemory() {
       holdMemory.current = false;
       busy.current = false;
       setMemory(session.memory);
+      presetLoaded(session.memory);
     }
-  }, []);
+  }, [presetLoaded]);
 
   const cancelPedalTransfer = useCallback(() => {
     sessionRef.current?.requestCancel();
@@ -486,6 +543,7 @@ export function useDeviceMemory() {
     saveConnectorNames,
     savePreset,
     sendLoopBypass,
+    liveBypass,
     capturePedal,
     restorePedal,
     cancelPedalTransfer,

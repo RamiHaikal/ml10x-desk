@@ -481,7 +481,11 @@ function PresetConnections({
             setDraftBypass(mask);
             setStatus(null);
           }}
-          onLiveBypass={memoryRead.sendLoopBypass}
+          liveBypass={memoryRead.liveBypass}
+          onLiveBypass={(groups, bypassed) => {
+            const sent = groups.every((group) => memoryRead.sendLoopBypass(group, bypassed));
+            setStatus(sent ? null : "Not switched. Check that the pedal is connected and has a MIDI channel.");
+          }}
           saving={saving}
           savedEpoch={savedEpoch}
           revisionApply={revisionApply}

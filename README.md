@@ -41,7 +41,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 - **Arrange by signal path** lays the whole preset out left to right in one click, and a reserve bench keeps unused loops out of the way.
 - **Trace** a cable to see where it comes from and where it goes. Duplicate routes are marked.
 - **Randomize** a routing with every loop, or only the loops you pick, to find new sounds.
-- **Bypass** a loop inside an advanced preset: save it with the preset, or switch it live on the pedal.
+- **Bypass** a loop inside an advanced preset: save it with the preset, or switch it live with the switch on its card.
 - The desk never lets you wire a feedback loop, even one that would only appear when a loop is bypassed.
 
 **Safety nets**

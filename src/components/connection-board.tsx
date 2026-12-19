@@ -32,6 +32,7 @@ import {
   type BoardNode,
 } from "@/lib/board-session";
 import { JackCard } from "./jack-card";
+import { bypassFeedsBack } from "@/lib/randomize-connections";
 import { LoopBypass } from "./loop-bypass";
 import {
   connectionPath,
@@ -73,6 +74,7 @@ import {
   isInputGroup,
   isLoopGroup,
   isOutputGroup,
+  loopsInMask,
   withLoopBypass,
   type Connection,
   type ConnectorMemory,
@@ -239,6 +241,7 @@ export function ConnectionBoard({
   bypass = null,
   bypassPanelOn = false,
   onBypass,
+  liveBypass = 0,
   onLiveBypass,
   inputSplit = false,
   saving = false,
@@ -260,7 +263,9 @@ export function ConnectionBoard({
   /** The pedal's Loop bypass panel setting. */
   bypassPanelOn?: boolean;
   onBypass?: (mask: number) => void;
-  onLiveBypass?: (group: number, bypassed: boolean) => boolean;
+  /** Loops off on the pedal now, as far as the desk knows. */
+  liveBypass?: number;
+  onLiveBypass?: (groups: readonly number[], bypassed: boolean) => void;
   /** Pedal global: input tip is copied onto input ring, so those jacks are one source. */
   inputSplit?: boolean;
   saving?: boolean;
@@ -1390,6 +1395,8 @@ export function ConnectionBoard({
         : connectionNameShown(hiddenNames, connectorId) && connectionNameShown(hiddenNames, ringId);
     const unused = !nodeInPreset(node, connections);
     const pos = nodePosition(node) ?? DEFAULT_BOARD_POS;
+    const loops = [node.tipGroup, node.ringGroup].filter((group) => group !== null && isLoopGroup(group)) as number[];
+    const loopsOff = loops.some((group) => (liveBypass & (1 << group)) !== 0);
     return (
       <JackCard
         key={node.ringGroup === null ? node.tipGroup : `stereo-${node.tipGroup}`}
@@ -1401,6 +1408,16 @@ export function ConnectionBoard({
         traced={traced}
         unused={unused}
         ports={options.ports}
+        live={
+          options.ports && !unused && loops.length > 0 && onLiveBypass
+            ? {
+                on: !loopsOff,
+                disabled: saving,
+                risky: bypassFeedsBack(connections, [...loopsInMask(liveBypass), ...loops], inputSplit),
+                onChange: (on) => onLiveBypass(loops, !on),
+              }
+            : undefined
+        }
         onAdd={onAdd}
         onBeginWire={beginWire}
         onMoveWire={moveWire}
@@ -1539,7 +1556,7 @@ export function ConnectionBoard({
         </section>
         <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-background ring-1 ring-foreground/10">
           <div
-            className={`absolute top-2 z-40 flex items-center gap-0.5 rounded-lg bg-card p-0.5 ring-1 ring-foreground/10 ${selectedNode ? "right-[19.25rem]" : "right-2"}`}
+            className={`absolute bottom-5 z-40 flex items-center gap-0.5 rounded-lg bg-card p-0.5 ring-1 ring-foreground/10 ${selectedNode ? "right-[19.25rem]" : "right-2"}`}
             data-board-zoom=""
             role="group"
             aria-label="Zoom"
@@ -1770,6 +1787,7 @@ export function ConnectionBoard({
                 panelOn={bypassPanelOn}
                 disabled={saving}
                 onBypass={editBypass}
+                liveBypass={liveBypass}
                 onLive={onLiveBypass}
               />
             ) : null}
