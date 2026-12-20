@@ -64,6 +64,7 @@ import {
   nodeInPreset,
   unusedTipGroups,
 } from "@/lib/connection-layout";
+import { getShortcutLabels, getShortcutLabelsServer, subscribeShortcutLabels } from "@/lib/shortcut-labels";
 import { boardNodes } from "@/lib/stereo-link";
 import {
   connectionNameShown,
@@ -291,6 +292,7 @@ export function ConnectionBoard({
   revisionApply?: { token: number; connections: Connection[]; name: string; bypass?: number } | null;
 }) {
   const library = useSyncExternalStore(subscribePedals, getPedalSnapshot, getPedalServerSnapshot);
+  const shortcuts = useSyncExternalStore(subscribeShortcutLabels, getShortcutLabels, getShortcutLabelsServer);
   const layoutEpoch = useSyncExternalStore(subscribeBoardLayouts, boardLayoutEpoch, () => 0);
   const hiddenNames = useSyncExternalStore(
     subscribeConnectionNames,
@@ -1525,7 +1527,7 @@ export function ConnectionBoard({
             size="sm"
             data-undo=""
             aria-keyshortcuts="Control+Z Meta+Z"
-            title="Ctrl+Z"
+            title={shortcuts.undo}
             disabled={saving || history.index <= 0}
             onClick={undo}
           >
@@ -1538,7 +1540,7 @@ export function ConnectionBoard({
             size="sm"
             data-redo=""
             aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
-            title="Ctrl+Y"
+            title={shortcuts.redo}
             disabled={saving || history.index >= history.entries.length - 1}
             onClick={redo}
           >
