@@ -1,6 +1,6 @@
 # ML10X Desk
 
-A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows. Wire each preset by dragging cables between your pedals, name your jacks, and back up the whole pedal to one file.
+A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows and macOS. Wire each preset by dragging cables between your pedals, name your jacks, and back up the whole pedal to one file.
 
 > **Unofficial.** ML10X Desk is not made, endorsed, or supported by Morningstar Engineering. It is an independent project that talks to the pedal over USB MIDI.
 
@@ -8,12 +8,15 @@ A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows. 
 
 ## Download
 
-Get the latest setup from the **[Releases page](https://github.com/RamiHaikal/ml10x-editor/releases)**: `ML10X-Desk-Setup-<version>.exe`.
+Get the latest version from the **[Releases page](https://github.com/RamiHaikal/ml10x-editor/releases)**. Nothing else to install: no browser, Node.js, or drivers. To update, install the new version over the old one. Your data stays.
 
-- Windows 10 or 11, 64-bit. Nothing else to install: no browser, Node.js, or drivers.
+**Windows** (10 or 11, 64-bit): `ML10X-Desk-Setup-<version>.exe`
 - The setup is **not code-signed yet**. Windows SmartScreen will say "Windows protected your PC": click **More info**, then **Run anyway**.
 - You choose whether to install just for you or for everyone on the computer, and where. The app is added to the Start menu, the desktop, and Settings › Apps.
-- To update, install the new version over the old one. Your data stays.
+
+**macOS**: `ML10X-Desk-<version>-mac-arm64.dmg` for Apple silicon (M1 and later), `ML10X-Desk-<version>-mac-x64.dmg` for Intel. Apple menu › About This Mac shows which one you have.
+- Open the disk image and drag **ML10X Desk** to Applications.
+- The app is **not signed with an Apple Developer ID yet**, so macOS refuses to open it the first time. Try to open it once, then go to System Settings › Privacy & Security and click **Open Anyway** next to ML10X Desk. If there is no such button, or macOS says the app is damaged, run `xattr -dr com.apple.quarantine "/Applications/ML10X Desk.app"` in Terminal.
 
 Tested on ML10X firmware **1.2.0.251124441**. Other firmware versions have not been tested.
 
@@ -34,7 +37,7 @@ Close Morningstar's editor first: only one program at a time can talk to the ped
 Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X Desk edits the same presets and settings, and adds:
 
 **A real app**
-- Installs like any Windows program and works offline. No browser, and no web page that has to stay open.
+- Installs like any Windows or Mac app and works offline. No browser, and no web page that has to stay open.
 
 **A board you can play with**
 - Pedal photos on every jack, so a preset looks like your pedalboard instead of a list of loop names.
@@ -59,7 +62,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 - **No switch between simple and advanced mode.** Morningstar's editor can turn a preset from simple to advanced and back. ML10X Desk keeps each preset in the mode it has on the pedal, with one exception: if you add a split, a merge, or a second feed into an output, Save makes that preset advanced, because a simple preset cannot store those. There is no way to turn an advanced preset back into a simple one here, so use Morningstar's editor for that.
 - **Morningstar backup files can't be opened.** ML10X Desk saves and restores its own backup file, not the one Morningstar's editor makes.
-- **Windows only**, and only the ML10X (not the MC series controllers).
+- **Only the ML10X**, not the MC series controllers.
 
 ## Features
 
@@ -92,7 +95,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 ## Your data and privacy
 
-- Your library, board layouts, and earlier saves are in `%APPDATA%\ML10X Desk`. Uninstalling the app leaves that folder in place. **App settings › About › Open data folder** opens it.
+- Your library, board layouts, and earlier saves are in `%APPDATA%\ML10X Desk` on Windows and `~/Library/Application Support/ML10X Desk` on macOS. Uninstalling the app leaves that folder in place. **App settings › About › Open data folder** opens it.
 - Presets and controller settings live on the pedal itself.
 - The desk has no account, no analytics, and no telemetry. It goes online only if you turn on the pedal photo search.
 
@@ -102,7 +105,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 ## Build from source
 
-See [docs/development.md](docs/development.md). In short: Node.js 22.5 or later, `npm install`, `npm run dev`, `npm run dist:setup` for the Windows setup, and `npm run dist:mac` on a Mac for the macOS disk image (also built by the release workflow; not yet tested on a Mac).
+See [docs/development.md](docs/development.md). In short: Node.js 22.5 or later, `npm install`, `npm run dev`, `npm run dist:setup` for the Windows setup, and `npm run dist:mac` on a Mac for the macOS disk image (the release workflow builds both).
 
 ## Credits
 

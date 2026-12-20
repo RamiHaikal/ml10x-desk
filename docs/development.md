@@ -1,6 +1,6 @@
 # Development
 
-How to run ML10X Desk from source, build the Windows app, and test it. Read [AGENTS.md](../AGENTS.md) and [architecture.md](architecture.md) before changing code.
+How to run ML10X Desk from source, build the Windows and macOS apps, and test it. Read [AGENTS.md](../AGENTS.md) and [architecture.md](architecture.md) before changing code.
 
 You need Node.js 22.5 or later (the desk uses `node:sqlite`) and an ML10X on USB to check anything that talks to the pedal.
 
@@ -13,11 +13,11 @@ npm run dev
 
 Open [http://127.0.0.1:4179](http://127.0.0.1:4179).
 
-## Build the Windows app
+## Build the desktop apps
 
 `npm run dist:win` builds a Windows app and installs it for the current user. Node and a separate browser are not required. The Start menu entry is **ML10X Desk**. The program files live in `%LOCALAPPDATA%\Programs\ML10X Desk`. The same build is also at `dist-desktop/win-unpacked/ML10X Desk.exe`.
 
-`npm run dist:mac` builds macOS disk images, `dist-desktop/ML10X-Desk-<version>-mac-<arch>.dmg`. It runs only on a Mac: electron-builder cannot make a `.dmg` on Windows. The release workflow builds it on GitHub’s macOS runners, Apple silicon (`macos-latest`) and Intel (`macos-15-intel`) separately, because each image ships the runner’s own `node` binary as the desk server. Like the setup, it carries no pedal library. It is signed ad hoc only (`"identity": "-"`, hardened runtime off), not with an Apple Developer ID, and not notarized, so macOS blocks the first open of a downloaded copy: open it from System Settings › Privacy & Security › Open Anyway, or run `xattr -dr com.apple.quarantine "/Applications/ML10X Desk.app"`. The app keeps its data in `~/Library/Application Support/ML10X Desk`. On macOS the window has an app menu with Edit (Cmd+C/V/A in text fields) and Cmd+Q, and the desk server stops on `will-quit`, so the close guard can still keep the window open after Cmd+Q. **The macOS build has not been tested on a Mac with an ML10X yet.**
+`npm run dist:mac` builds macOS disk images, `dist-desktop/ML10X-Desk-<version>-mac-<arch>.dmg`. It runs only on a Mac: electron-builder cannot make a `.dmg` on Windows. The release workflow builds it on GitHub’s macOS runners, Apple silicon (`macos-latest`) and Intel (`macos-15-intel`) separately, because each image ships the runner’s own `node` binary as the desk server. Like the setup, it carries no pedal library. It is signed ad hoc only (`"identity": "-"`, hardened runtime off), not with an Apple Developer ID, and not notarized, so macOS blocks the first open of a downloaded copy: open it from System Settings › Privacy & Security › Open Anyway, or run `xattr -dr com.apple.quarantine "/Applications/ML10X Desk.app"`. The app keeps its data in `~/Library/Application Support/ML10X Desk`. On macOS the window has an app menu with Edit (Cmd+C/V/A in text fields) and Cmd+Q, and the desk server stops on `will-quit`, so the close guard can still keep the window open after Cmd+Q. The maintainer tried the 0.9.6-beta image on a Mac on 2026-12-20 and it worked. The development PC cannot run it, so a change to the Mac build is checked on a Mac before release.
 
 `npm run dist:setup` builds the downloadable setup, `dist-desktop/ML10X-Desk-Setup-<version>.exe`. It asks whether to install for you or for everyone on the computer and where to install (default `%LOCALAPPDATA%\Programs\ML10X Desk`), adds Start menu and desktop shortcuts, shows up in Settings under Apps, and offers to start the app when it finishes. Uninstall removes the program files and leaves the database. That setup does not include this computer’s pedal library: a new install creates an empty database, and the build stops if a database file gets into the package. It is not code-signed yet, so Windows SmartScreen will warn on a downloaded copy until a certificate is added. Do not hand out the folder from `dist:win`; that copy can contain your own library. `dist:win` copies into the same default folder, so it updates an installed copy in place. If a setup started from a second drive stops with “Error writing temporary file”, copy it to `C:` and run it from there (seen on the maintainer’s PC).
 

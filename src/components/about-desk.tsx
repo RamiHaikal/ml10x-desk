@@ -88,7 +88,7 @@ export function AboutDesk() {
       </div>
       {openFailed ? (
         <p className="text-destructive" role="status">
-          Windows could not open that folder.
+          The folder could not be opened.
         </p>
       ) : null}
     </div>
