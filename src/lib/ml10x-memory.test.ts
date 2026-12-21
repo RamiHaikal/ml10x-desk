@@ -515,9 +515,10 @@ describe("ML10X memory session", () => {
     assert.equal(preset?.ringTrails, 3);
     assert.equal(preset?.bypass, 16383);
     assert.equal(preset?.matrix?.[1]?.[0], 16);
+    // Row 1 is Output ring and bit 4 B ring; row 15 is A tip and bit 2 Input tip.
     assert.deepEqual(preset?.connections, [
-      { from: 4, to: 1, engaged: true },
-      { from: 2, to: 3, engaged: true, sumSlot: 1 },
+      { from: 10, to: 3, engaged: true, sumSlot: 0 },
+      { from: 0, to: 4, engaged: true },
     ]);
   });
 

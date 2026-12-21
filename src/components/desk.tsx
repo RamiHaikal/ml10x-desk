@@ -21,6 +21,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { ControllerSettings, PedalConnection, PresetLibrary } from "@/components/device-memory";
 import { BackupRestore } from "@/components/backup-restore";
+import { MovePedals } from "@/components/move-pedals";
 import { SynthThemeBar } from "@/components/synth-theme-bar";
 import { AboutDesk } from "@/components/about-desk";
 import { PedalPhotoSearchSetting } from "@/components/pedal-photo-search-setting";
@@ -319,6 +320,17 @@ export function Desk() {
                 </CardHeader>
                 <CardContent>
                   <BackupRestore />
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Move pedals to other loops</CardTitle>
+                  <CardDescription>
+                    Rewires every preset after the pedals on the board change loops.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <MovePedals />
                 </CardContent>
               </Card>
               <Card>

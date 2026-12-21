@@ -295,18 +295,90 @@ export function liveBypassAfterLoad(
 }
 
 /**
- * Sources named by one dump mask. Bits 0–13 are jack numbers. The destination
- * field is the jack being fed, and 14/15 are the Output trail sums.
+ * Dump fields 48–63 are the pedal's switching matrix, not jack numbers: field
+ * 48 + row is one destination and bit N of its three 7-bit bytes is one
+ * source, both in the order the pedal wires them. Recovered on the
+ * maintainer's unit (firmware 1.2.0.251124441) by comparing the masks with
+ * the source lists a preset select returns for the same presets. Row 10 is
+ * Input tip as a destination, which no preset uses; row 0 and bits 5, 7, 8,
+ * and 14 name nothing the desk knows.
  */
+export const DUMP_ROW_FOR_GROUP: Readonly<Record<number, number>> = {
+  2: 8,
+  3: 1,
+  4: 15,
+  5: 11,
+  6: 7,
+  7: 2,
+  8: 5,
+  9: 12,
+  10: 13,
+  11: 14,
+  12: 3,
+  13: 4,
+};
+
+/** Rows for the Output trail (second sum) inputs. */
+export const DUMP_TRAIL_ROW_FOR_OUTPUT: Readonly<Record<number, number>> = { 2: 9, 3: 6 };
+
+export const DUMP_BIT_FOR_GROUP: Readonly<Record<number, number>> = {
+  0: 2,
+  1: 3,
+  4: 1,
+  5: 15,
+  6: 11,
+  7: 13,
+  8: 9,
+  9: 0,
+  10: 4,
+  11: 6,
+  12: 12,
+  13: 10,
+};
+
+function invert(map: Readonly<Record<number, number>>) {
+  const inverse = new Map<number, number>();
+  for (const [key, value] of Object.entries(map)) inverse.set(value, Number(key));
+  return inverse;
+}
+
+const GROUP_FOR_DUMP_ROW = invert(DUMP_ROW_FOR_GROUP);
+const OUTPUT_FOR_TRAIL_ROW = invert(DUMP_TRAIL_ROW_FOR_OUTPUT);
+const GROUP_FOR_DUMP_BIT = invert(DUMP_BIT_FOR_GROUP);
+
+/** The jack a dump row feeds, or null for a row the desk does not know. */
+export function dumpRowTarget(row: number): { to: number; sumSlot: 0 | 1 } | null {
+  const group = GROUP_FOR_DUMP_ROW.get(row);
+  if (group !== undefined) return { to: group, sumSlot: 0 };
+  const output = OUTPUT_FOR_TRAIL_ROW.get(row);
+  if (output !== undefined) return { to: output, sumSlot: 1 };
+  return null;
+}
+
+/** The jack a dump bit names as a source, or null for a bit the desk does not know. */
+export function dumpBitSource(bit: number) {
+  return GROUP_FOR_DUMP_BIT.get(bit) ?? null;
+}
+
+/** Wires named by a dump matrix. Unknown rows and bits are skipped. */
 export function connectionsFromDumpMatrix(rows: readonly (readonly number[])[]): Connection[] {
   const connections: Connection[] = [];
-  rows.forEach((row, fieldId) => {
-    if (fieldId > 15) return;
+  rows.forEach((row, rowIndex) => {
+    if (rowIndex > 15) return;
+    const target = dumpRowTarget(rowIndex);
+    if (!target) return;
     const mask = (row[0] ?? 0) | ((row[1] ?? 0) << 7) | ((row[2] ?? 0) << 14);
-    for (let source = 0; source <= 13; source += 1) {
-      if ((mask & (1 << source)) === 0) continue;
-      const connection = connectionFromAdvancedField(fieldId, source);
-      if (connection) connections.push(connection);
+    for (let bit = 0; bit < 21; bit += 1) {
+      if ((mask & (1 << bit)) === 0) continue;
+      const from = dumpBitSource(bit);
+      if (from === null) continue;
+      connections.push(
+        target.sumSlot === 1
+          ? { from, to: target.to, engaged: true, sumSlot: 1 }
+          : target.to === 2 || target.to === 3
+            ? { from, to: target.to, engaged: true, sumSlot: 0 }
+            : { from, to: target.to, engaged: true },
+      );
     }
   });
   return connections;

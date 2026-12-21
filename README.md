@@ -91,6 +91,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 - Four looks (Wavetable, Neon, Faceplate, Phosphor), each with its own type and layout.
 - **Backup and restore** to one file: the pedal (all 4 × 128 presets and the controller settings) and the desk (photos, board layouts, earlier saves).
+- **Move pedals to other loops** after rewiring your board: say where each pedal went, and every preset, jack name, photo, and board layout follows it. It saves a backup first.
 - **About**: version, where your files are, and **Report a problem**.
 
 ## Your data and privacy

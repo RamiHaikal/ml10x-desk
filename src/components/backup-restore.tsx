@@ -26,11 +26,11 @@ function slotLabel(bank: number, preset: number) {
   return `Bank ${bank + 1}, preset ${preset}`;
 }
 
-function progressLabel(progress: PedalTransferProgress) {
+export function progressLabel(progress: PedalTransferProgress) {
   return `${slotLabel(progress.bank, progress.preset)} · ${progress.index} of ${progress.total}`;
 }
 
-function failureLabel(result: Extract<PedalTransferResult, { ok: false }>, action: "read" | "write") {
+export function failureLabel(result: Extract<PedalTransferResult, { ok: false }>, action: "read" | "write") {
   const where = result.bank !== undefined && result.preset !== undefined ? ` ${slotLabel(result.bank, result.preset)}.` : "";
   if (result.reason === "cancelled" && action === "read") return "Stopped. No backup was saved, and nothing on the pedal changed.";
   if (result.reason === "cancelled") return `Stopped.${where} Presets already written stay on the pedal.`;
@@ -49,7 +49,7 @@ function failureLabel(result: Extract<PedalTransferResult, { ok: false }>, actio
   return `The pedal still has the previous preset.${where}`;
 }
 
-async function readDeskSection(): Promise<DeskBackupSection> {
+export async function readDeskSection(): Promise<DeskBackupSection> {
   const response = await fetch("/api/backup");
   if (!response.ok) throw new Error("Could not read the saved desk.");
   const stored = storedDeskFromUnknown(await response.json());
@@ -74,20 +74,20 @@ function backupFilename(createdAt: string) {
 }
 
 /** The pedal cannot be interrupted while it sends a backup. */
-const STOPPING: StatusNote = {
+export const STOPPING: StatusNote = {
   tone: "info",
   text: "Stopping. The pedal finishes sending first, which can take about 20 seconds.",
 };
 
 /** Ask where to save before the dump. Windows will not show a dialog after that wait. */
-async function chooseBackupDestination(createdAt: string) {
+export async function chooseBackupDestination(createdAt: string) {
   if (!window.ml10xDesk) return { kind: "download" as const };
   const filePath = await window.ml10xDesk.chooseBackupPath(backupFilename(createdAt));
   if (!filePath) return null;
   return { kind: "electron" as const, filePath };
 }
 
-async function writeBackupFile(file: DeskBackupFile, destination: { kind: "download" } | { kind: "electron"; filePath: string }) {
+export async function writeBackupFile(file: DeskBackupFile, destination: { kind: "download" } | { kind: "electron"; filePath: string }) {
   const contents = JSON.stringify(backupFileJson(file), null, 2);
   if (destination.kind === "electron") return window.ml10xDesk?.writeBackup(destination.filePath, contents) ?? false;
   const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
@@ -185,11 +185,13 @@ export function BackupRestore() {
     if (!writePedal && !writeDesk) return;
     setBusy("restore");
     setRestoring(true);
+    let started = false;
     try {
       if (writePedal && picked.pedal) {
         setStatus("Starting the pedal upload…");
         setMidiLog("");
         setTransfer("running");
+        started = true;
         const written = await pedal
           .restorePedal(picked.pedal, (progress) => setStatus(`Writing ${progressLabel(progress)}`))
           .finally(() => setTransfer(null));
@@ -201,6 +203,7 @@ export function BackupRestore() {
       }
       if (writeDesk && picked.desk) {
         setStatus("Restoring this desk…");
+        started = true;
         const applied = await applyRestoredDesk(picked.desk);
         if (!applied) {
           setFailure(writePedal ? "The pedal was updated. This desk could not be restored." : "This desk could not be restored.");
@@ -211,6 +214,12 @@ export function BackupRestore() {
     } catch {
       setFailure("Could not restore the backup.");
     } finally {
+      // Once anything was written, start again from Choose a backup file.
+      if (started) {
+        setPicked(null);
+        setRestorePedalSection(false);
+        setRestoreDeskSection(false);
+      }
       setRestoring(false);
       setBusy(null);
     }
