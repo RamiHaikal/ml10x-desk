@@ -348,6 +348,8 @@ export function ConnectionBoard({
   );
   const [ports, setPorts] = useState<Record<string, Point>>({});
   const [selection, setSelection] = useState<number[]>([]);
+  /** The card whose panel a click asked for. It shows while that card is the only one selected. */
+  const [panelGroup, setPanelGroup] = useState<number | null>(null);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const [marquee, setMarquee] = useState<SelectionRect | null>(null);
@@ -830,12 +832,18 @@ export function ConnectionBoard({
     setBenchLift(null);
   }
 
+  function clickCard(group: number) {
+    setSelection([group]);
+    setPanelGroup(group);
+  }
+
   function finishBoardDrag(clientX: number, clientY: number) {
     const active = drag.current;
     if (!active || active.fromBench) return;
     if (!dragStarted(clientX, clientY)) {
       drag.current = null;
       clearDragChrome();
+      clickCard(active.group);
       return;
     }
     const currentNodes = nodesRef.current;
@@ -858,7 +866,7 @@ export function ConnectionBoard({
         const nextBenched = orderedBench([...currentBenched, ...eligible]);
         const cleaned = { ...currentPositions };
         for (const group of eligible) delete cleaned[group];
-        commitLayout(cleaned, nextBenched, true);
+        commitLayout(cleaned, nextBenched);
         return;
       }
     }
@@ -879,10 +887,15 @@ export function ConnectionBoard({
   function finishBenchDrag(clientX: number, clientY: number) {
     const active = drag.current;
     if (!active || !active.fromBench) return;
+    const clicked = !dragStarted(clientX, clientY);
     const currentPositions = positionsRef.current;
     const currentBenched = benchedRef.current;
     drag.current = null;
     clearDragChrome();
+    if (clicked) {
+      clickCard(active.group);
+      return;
+    }
     if (pointInElement(clientX, clientY, stageRef.current)) {
       const point = stagePoint(clientX, clientY) ?? DEFAULT_BOARD_POS;
       const nextBenched = orderedBench(currentBenched.filter((group) => group !== active.group));
@@ -899,6 +912,7 @@ export function ConnectionBoard({
     event.stopPropagation();
     setSelectedWire(null);
     if (event.shiftKey) {
+      setPanelGroup(group);
       setSelection((current) =>
         current.includes(group) ? current.filter((item) => item !== group) : [...current, group],
       );
@@ -910,7 +924,7 @@ export function ConnectionBoard({
       positions[group] ??
       (node?.ringGroup != null ? positions[node.ringGroup] : undefined) ??
       DEFAULT_BOARD_POS;
-    setSelection([group]);
+    // Selecting waits for the release, so dragging a card never opens its panel.
     if (fromBench || unused) {
       drag.current = {
         group,
@@ -999,6 +1013,7 @@ export function ConnectionBoard({
     const rect = selectionRect(start, point);
     setMarquee(rect);
     if (rect.width < 4 && rect.height < 4) return;
+    setPanelGroup(null);
     setSelection(selectionFromMarquee(rect));
   }
 
@@ -1025,6 +1040,7 @@ export function ConnectionBoard({
       return;
     }
     setSelectedWire(null);
+    setPanelGroup(null);
     setSelection(selectionFromMarquee(rect));
   }
 
@@ -1391,7 +1407,7 @@ export function ConnectionBoard({
   const tracedSlot =
     traced && isOutputGroup(traced.to) ? (connectionSumSlot(traced) === 1 ? " trail" : " main") : "";
   const tracedDrawn = traced ? connectionPath(traced, connections, ports) : null;
-  const selectedNode = selection.length === 1 ? (nodes.find((node) => node.tipGroup === selection[0]) ?? null) : null;
+  const selectedNode = selection.length === 1 && selection[0] === panelGroup ? (nodes.find((node) => node.tipGroup === selection[0]) ?? null) : null;
   const selectedGroups =
     selectedNode === null ? [] : selectedNode.ringGroup === null ? [selectedNode.tipGroup] : [selectedNode.tipGroup, selectedNode.ringGroup];
   const selectedTitle =

@@ -249,19 +249,24 @@ export function JackCard({
           ) : null}
         </span>
       ) : (
+        // One size whatever the name, and as tall as a photo card, so mixed boards line up and the ports keep their distance. The bench has no ports and stays compact.
         <span
-          className={`block text-xs leading-4 whitespace-nowrap ${live && !live.on ? "opacity-45" : ""} ${
-            // An output card without a photo keeps its main and trail marks clear of the name.
+          className={`flex w-32 items-center justify-center text-center text-sm leading-5 font-medium ${
+            ports ? "h-24" : "h-12"
+          } ${live && !live.on ? "opacity-45" : ""} ${
+            // Keeps the name clear of the main and trail marks on an output, and of L and R on a stereo card.
             ports && (tipIsOutput || ringIsOutput)
               ? node.ringGroup === null
-                ? "py-2 pr-1.5 pl-6"
-                : "py-3.5 pr-4 pl-9"
+                ? "pr-2 pl-6"
+                : "pr-4 pl-9"
               : node.ringGroup === null
-                ? "px-1.5 py-1"
-                : "px-4 py-1"
+                ? "px-3"
+                : "px-5"
           }`}
         >
-          {name}
+          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={name}>
+            {name}
+          </span>
         </span>
       )}
     </article>
