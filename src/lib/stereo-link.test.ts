@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { boardNodes, canLinkStereo, connectionCardGroups, connectorsInCardOrder, stereoChainChoice, stereoLinksFromUnknown, stereoPartner } from "./stereo-link.ts";
+import { boardNodes, canLinkStereo, connectionCardGroups, connectorsInCardOrder, stereoChainChoice, stereoLinksFromUnknown, stereoCardName, stereoPartner, withoutSide } from "./stereo-link.ts";
 
 describe("stereo links", () => {
   it("pairs each tip with its ring", () => {
@@ -59,5 +59,29 @@ describe("stereo links", () => {
       { tipGroup: 5, ringGroup: null },
     ]);
     assert.deepEqual(boardNodes([9], [{ left: 0, right: 1 }]), [{ tipGroup: 4, ringGroup: 9 }]);
+  });
+});
+
+describe("stereo card names", () => {
+  it("drops the side word from a jack name", () => {
+    assert.equal(withoutSide("TimeLine Left"), "TimeLine");
+    assert.equal(withoutSide("R1 R"), "R1");
+    assert.equal(withoutSide("Descent (L)"), "Descent");
+    assert.equal(withoutSide("Output Tip"), "Output");
+    assert.equal(withoutSide("Left"), "Left");
+    assert.equal(withoutSide("Rail"), "Rail");
+  });
+
+  it("names the pedal once, then stereo", () => {
+    assert.equal(stereoCardName("TimeLine Left", "TimeLine Right", ["Timeline"], 4), "TimeLine stereo");
+    assert.equal(stereoCardName("R1 L", "r1 r", [], 0), "R1 stereo");
+    assert.equal(stereoCardName("MercuryX", "", [], 4), "MercuryX stereo");
+  });
+
+  it("falls back to the photos, then the loop", () => {
+    assert.equal(stereoCardName("Guitar", "Enzo", ["MercuryX"], 4), "MercuryX stereo");
+    assert.equal(stereoCardName("", "", ["Golden Boy", "Katastrophe"], 2), "Golden Boy + Katastrophe stereo");
+    assert.equal(stereoCardName("", "", [], 4), "Loop C stereo");
+    assert.equal(stereoCardName("", "", [], 12), "Output stereo");
   });
 });

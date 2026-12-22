@@ -65,7 +65,7 @@ import {
   unusedTipGroups,
 } from "@/lib/connection-layout";
 import { getShortcutLabels, getShortcutLabelsServer, subscribeShortcutLabels } from "@/lib/shortcut-labels";
-import { boardNodes } from "@/lib/stereo-link";
+import { boardNodes, stereoCardName } from "@/lib/stereo-link";
 import {
   connectionNameShown,
   getHiddenConnectionNames,
@@ -1399,7 +1399,7 @@ export function ConnectionBoard({
       ? ""
       : selectedNode.ringGroup === null
         ? connectorName(connectors, selectedNode.tipGroup)
-        : `${connectorName(connectors, selectedNode.tipGroup)} · ${connectorName(connectors, selectedNode.ringGroup)}`;
+        : stereoNodeName(selectedNode);
   const selectedJackIds =
     selectedNode === null
       ? []
@@ -1467,14 +1467,22 @@ export function ConnectionBoard({
     );
   }
 
+  /** "TimeLine stereo": the pedal's name once, for a card that stands for two linked jacks. */
+  function stereoNodeName(node: BoardNode) {
+    const jackName = (group: number | null) => {
+      const id = group === null ? null : connectorIdForGroup(group);
+      return id === null ? "" : (connectors.find((item) => item.id === id)?.name.trim() ?? "");
+    };
+    const tipId = connectorIdForGroup(node.tipGroup);
+    const photos = pedalsOnConnector(library, tipId).map((pedal) => pedal.name);
+    return stereoCardName(jackName(node.tipGroup), jackName(node.ringGroup), photos, tipId);
+  }
+
   function renderCard(node: BoardNode, options: { absolute: boolean; ports: boolean; className?: string }): ReactNode {
     const connectorId = connectorIdForGroup(node.tipGroup);
     const ringId = node.ringGroup === null ? null : connectorIdForGroup(node.ringGroup);
     const pedals = pedalsOnConnector(library, connectorId);
-    const leftText = connectorId === null ? "" : (connectors.find((item) => item.id === connectorId)?.name.trim() ?? "");
-    const rightText = ringId === null ? "" : (connectors.find((item) => item.id === ringId)?.name.trim() ?? "");
-    const name =
-      ringId === null ? connectorName(connectors, node.tipGroup) : leftText || rightText || connectorName(connectors, node.tipGroup);
+    const name = ringId === null ? connectorName(connectors, node.tipGroup) : stereoNodeName(node);
     const showName =
       ringId === null
         ? connectionNameShown(hiddenNames, connectorId)

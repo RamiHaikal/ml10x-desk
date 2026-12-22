@@ -109,3 +109,34 @@ export function boardNodes(groups: readonly number[], links: readonly StereoLink
   }
   return nodes;
 }
+
+const SIDE_SUFFIX = /[\s\-_/.(]*\b(?:left|right|l|r|tip|ring)\b\)?\s*$/i;
+
+/** A jack name without a trailing side word: "TimeLine Left" → "TimeLine". */
+export function withoutSide(name: string) {
+  const trimmed = name.trim();
+  const base = trimmed.replace(SIDE_SUFFIX, "").trim();
+  return base || trimmed;
+}
+
+/**
+ * The label of a stereo card: the pedal's name, then "stereo".
+ * The name is the part both jack names share once Left/Right (L/R, Tip/Ring) is dropped, or the one jack name
+ * given; else the names of the pedal photos on the tip jack; else the pair's own name ("Loop C").
+ */
+export function stereoCardName(leftName: string, rightName: string, photoNames: readonly string[], leftConnectorId: number | null) {
+  const left = leftName.trim() ? withoutSide(leftName) : "";
+  const right = rightName.trim() ? withoutSide(rightName) : "";
+  let name = "";
+  if (left && right) {
+    if (left.toLowerCase() === right.toLowerCase()) name = left;
+  } else {
+    name = left || right;
+  }
+  if (!name) name = photoNames.map((photo) => photo.trim()).filter(Boolean).join(" + ");
+  if (!name) {
+    const pair = STEREO_PAIRS.find((item) => item.left === leftConnectorId);
+    name = pair ? (pair.left < 10 ? `Loop ${pair.title}` : pair.title) : "Loop";
+  }
+  return `${name} stereo`;
+}
