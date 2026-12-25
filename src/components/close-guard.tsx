@@ -118,7 +118,7 @@ export function CloseGuard() {
     <div
       role="status"
       data-saving-all=""
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/85 p-6 text-center"
+      className="fixed inset-0 z-dialog flex flex-col items-center justify-center gap-3 bg-background/85 p-6 text-center"
     >
       <span className="size-8 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
       <p className="text-lg font-medium">Saving before closing</p>

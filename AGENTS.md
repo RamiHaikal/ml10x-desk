@@ -2,7 +2,7 @@
 
 ML10X Desk is an independent, open-source (MIT) editor for the Morningstar ML10X, released to the community as a Windows and macOS app. Build independent software that speaks the published MIDI protocol (and the ML10X editor SysEx session recovered on a real unit). Do not copy Morningstar’s editor source, assets, or wording.
 
-**Read the docs first:** [docs/README.md](docs/README.md) → [docs/architecture.md](docs/architecture.md). Short handoff twin: [docs/local-agent-brief.md](docs/local-agent-brief.md). Protocol survey: [docs/morningstar-protocol.md](docs/morningstar-protocol.md).
+**Read the docs first:** [docs/README.md](docs/README.md) → [docs/architecture.md](docs/architecture.md). Short handoff twin: [docs/local-agent-brief.md](docs/local-agent-brief.md). Protocol survey: [docs/morningstar-protocol.md](docs/morningstar-protocol.md). Before any UI change: [docs/design-system.md](docs/design-system.md).
 
 Work on a computer with an ML10X plugged in over USB. A cloud machine cannot see the pedal. Web MIDI on the cloud machine failed with “platform initialization failed”. A cloud demo is not a working setup.
 

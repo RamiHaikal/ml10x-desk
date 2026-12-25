@@ -6,6 +6,7 @@ Start here if you are an agent (or a human) new to this repo.
 | --- | --- |
 | [architecture.md](architecture.md) | What the app is today, folder map, data flow, storage, tests |
 | [morningstar-protocol.md](morningstar-protocol.md) | Published MIDI/SysEx surface for ML10X and MC6 Pro (survey, not Morningstar source) |
+| [design-system.md](design-system.md) | Sizes, shared UI pieces, and the rules for using them |
 | [development.md](development.md) | Run from source, build the Windows setup and macOS disk images, release steps |
 | [local-agent-brief.md](local-agent-brief.md) | Short handoff: where to run, hard constraints, what not to do |
 

@@ -3,6 +3,22 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import reactHooks from "eslint-plugin-react-hooks";
 
+// Screens still to move to docs/design-system.md. Remove a file when it moves; do not add one.
+const notMovedYet = [
+  "src/components/backup-restore.tsx",
+  "src/components/connection-board.tsx",
+  "src/components/controller-settings.tsx",
+  "src/components/jack-card.tsx",
+  "src/components/move-pedals.tsx",
+  "src/components/pedal-picker.tsx",
+  "src/components/preset-library.tsx",
+];
+
+const inClasses = (pattern, message) => [
+  { selector: `Literal[value=/${pattern}/]`, message },
+  { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -27,6 +43,21 @@ const eslintConfig = defineConfig([
     files: ["electron/**/*.cjs", "scripts/**/*.cjs"],
     rules: {
       "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    ignores: notMovedYet,
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...inClasses("text-\\[[0-9.]+px\\]", "Use text-2xs to text-2xl; pixel sizes ignore the skin. See docs/design-system.md."),
+        ...inClasses("(^|\\s)dark:", "Every skin is dark, so dark: never applies. See docs/design-system.md."),
+        {
+          selector: 'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="checkbox"]',
+          message: "Use Checkbox from ui/checkbox. See docs/design-system.md.",
+        },
+      ],
     },
   },
   // Override default ignores of eslint-config-next.

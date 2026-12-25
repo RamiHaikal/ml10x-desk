@@ -54,7 +54,9 @@ src/
     connection-board.tsx  # zoomable routing graph: state, gestures, wires
     jack-card.tsx         # one board card: ports, trace frame, bench variant
     pedal-picker.tsx      # one-line pedal button that opens the assign panel (search, generic photos)
-    ui/                   # Button, Card, Tabs, Select, …
+    design-gallery.tsx    # every shared piece in the current skin (/design, dev only)
+    save-actions.tsx      # Discard and Save to pedal
+    ui/                   # Button, Card, Tabs, Select, … rules in design-system.md
   hooks/
     use-web-midi.ts       # MIDIAccess, output select, send (no SysEx here)
     use-device-memory.ts  # React adapter: MIDI access, ports, UI state around Ml10xSession
