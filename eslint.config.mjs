@@ -5,11 +5,9 @@ import reactHooks from "eslint-plugin-react-hooks";
 
 // Screens still to move to docs/design-system.md. Remove a file when it moves; do not add one.
 const notMovedYet = [
-  "src/components/backup-restore.tsx",
   "src/components/connection-board.tsx",
   "src/components/controller-settings.tsx",
   "src/components/jack-card.tsx",
-  "src/components/move-pedals.tsx",
   "src/components/pedal-picker.tsx",
   "src/components/preset-library.tsx",
 ];

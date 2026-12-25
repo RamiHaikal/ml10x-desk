@@ -12,7 +12,10 @@ import {
 } from "@/components/backup-restore";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { HelpText } from "@/components/ui/help-text";
 import { Label } from "@/components/ui/label";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusLine, type StatusNote } from "@/components/status-line";
 import { buildBackupFile, pedalBackupFromCapture, type DeskBackupFile } from "@/lib/desk-backup";
@@ -218,26 +221,26 @@ export function MovePedals() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-4" data-move-pedals="">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         For when the pedals on the board moved to other loops. Every preset on all 4 banks keeps the same pedals
         in the same order. Names, spillover, photos, stereo links, board layouts, and earlier saves move with the pedals. Screen names stay on their jack unless you choose otherwise.
       </p>
       <div className="flex flex-col gap-2">
-        <Label>1. Read the pedal and save a backup</Label>
-        <p className="text-xs text-muted-foreground">
+        <SectionHeading title="1. Read the pedal and save a backup" />
+        <HelpText>
           The move starts from this read, and the backup is the way back. Restore it under Backup and restore to undo.
-        </p>
+        </HelpText>
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy !== null || blocked !== null} onClick={() => void readSource()}>
             Read and back up
           </Button>
           {busy !== null ? stopButton : null}
         </div>
-        {blocked && busy === null ? <p className="text-xs text-muted-foreground">{blocked}</p> : null}
+        {blocked && busy === null ? <HelpText>{blocked}</HelpText> : null}
       </div>
       {source && busy !== "write" ? (
         <div className="flex flex-col gap-2">
-          <Label>2. Where is each pedal now?</Label>
+          <SectionHeading title="2. Where is each pedal now?" />
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
@@ -291,23 +294,22 @@ export function MovePedals() {
               })}
             </tbody>
           </table>
-          <p className="text-xs text-muted-foreground">
+          <HelpText>
             Picking a jack that is taken swaps the two. A mono pedal cannot go on a jack a stereo pedal uses; move the
             stereo pedal first.
-          </p>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          </HelpText>
+          <Label className="font-normal">
+            <Checkbox
               checked={moveScreenNames}
               disabled={busy !== null}
-              onChange={(event) => setMoveScreenNames(event.target.checked)}
+              onCheckedChange={(checked) => setMoveScreenNames(checked)}
             />
             Move screen names with the pedals
-          </label>
-          <p className="text-xs text-muted-foreground">
+          </Label>
+          <HelpText>
             Off, each jack keeps its 2-character screen name (such as A+ for A tip), which the pedal shows for the loops a
             preset turns on. Turn it on if your screen names are pedal abbreviations.
-          </p>
+          </HelpText>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="destructive" disabled={busy !== null || !ready} onClick={() => setConfirming(true)}>
               Move pedals…

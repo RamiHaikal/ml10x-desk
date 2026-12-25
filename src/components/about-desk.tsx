@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { StatusLine } from "@/components/status-line";
 import { Button, LinkButton } from "@/components/ui/button";
+import { SectionHeading } from "@/components/ui/section-heading";
 import type { DesktopAppInfo } from "@/lib/desktop-bridge";
 
 const ISSUES_URL = "https://github.com/RamiHaikal/ml10x-editor/issues";
@@ -41,7 +43,7 @@ export function AboutDesk() {
         on ML10X firmware 1.2.0.251124441. Free software under the MIT licence.
       </p>
       <div className="flex flex-col gap-1">
-        <p className="font-medium">Where your files are</p>
+        <SectionHeading title="Where your files are" />
         {isDesktop ? (
           desktop ? (
             <>
@@ -86,11 +88,7 @@ export function AboutDesk() {
           </LinkButton>
         ) : null}
       </div>
-      {openFailed ? (
-        <p className="text-destructive" role="status">
-          The folder could not be opened.
-        </p>
-      ) : null}
+      <StatusLine note={openFailed ? { tone: "error", text: "The folder could not be opened." } : null} />
     </div>
   );
 }

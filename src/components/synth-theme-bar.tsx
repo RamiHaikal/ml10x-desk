@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { cn } from "cn";
+import { HelpText } from "@/components/ui/help-text";
 import { Label } from "@/components/ui/label";
 import {
   SYNTH_THEMES,
@@ -46,7 +47,7 @@ export function SynthThemeBar() {
               title={`${theme.inspiredBy}. ${theme.blurb}`}
               onClick={() => applySynthTheme(theme.id)}
               className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors",
+                "inline-flex h-9 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 selected
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-foreground hover:bg-muted",
@@ -62,10 +63,10 @@ export function SynthThemeBar() {
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground" data-synth-blurb="">
+      <HelpText data-synth-blurb="">
         <span className="text-foreground">{active.name}</span>
         {` · ${active.inspiredBy}. ${active.blurb}`}
-      </p>
+      </HelpText>
     </div>
   );
 }

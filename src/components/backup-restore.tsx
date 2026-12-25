@@ -4,7 +4,10 @@ import { useRef, useState } from "react";
 import { usePedal } from "@/components/pedal-connection";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { HelpText } from "@/components/ui/help-text";
 import { Label } from "@/components/ui/label";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { StatusLine, type StatusNote } from "@/components/status-line";
 import { setRestoring } from "@/lib/unsaved";
 import { getHiddenConnectionNames } from "@/lib/connection-names";
@@ -245,21 +248,20 @@ export function BackupRestore() {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Label>Save a backup</Label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
+        <SectionHeading title="Save a backup" />
+        <Label className="font-normal">
+          <Checkbox
             checked={includePedal && pedalReady}
             disabled={!pedalReady || busy !== null}
-            onChange={(event) => setIncludePedal(event.target.checked)}
+            onCheckedChange={(checked) => setIncludePedal(checked)}
           />
           Include the pedal (all 4 banks, every preset, and controller settings)
-        </label>
-        <p className="text-xs text-muted-foreground">
+        </Label>
+        <HelpText>
           {pedalReady
             ? "The pedal shows Data dump backup and counts while it sends every preset. The file also keeps photos, stereo links, board layouts, earlier saves, the skin, and hidden jack names from this desk."
             : "Connect the pedal to include it. A backup saved now keeps this desk only."}
-        </p>
+        </HelpText>
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy !== null} onClick={() => void saveBackup()}>
             Save a backup
@@ -268,7 +270,7 @@ export function BackupRestore() {
         </div>
       </div>
       <div className="flex flex-col gap-2">
-        <Label>Restore</Label>
+        <SectionHeading title="Restore" />
         <input
           ref={fileInput}
           type="file"
@@ -289,31 +291,29 @@ export function BackupRestore() {
           <div className="flex flex-col gap-2 text-sm">
             <p className="text-muted-foreground">Saved {backupDate(picked.createdAt)}.</p>
             {picked.pedal ? (
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+              <Label className="font-normal">
+                <Checkbox
                   checked={restorePedalSection}
                   disabled={!pedalReady || busy !== null}
-                  onChange={(event) => setRestorePedalSection(event.target.checked)}
+                  onCheckedChange={(checked) => setRestorePedalSection(checked)}
                 />
                 {`Pedal · ${picked.pedal.presets.length} presets${picked.pedal.firmware ? ` · firmware ${picked.pedal.firmware}` : ""}`}
-              </label>
+              </Label>
             ) : null}
             {picked.desk ? (
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+              <Label className="font-normal">
+                <Checkbox
                   checked={restoreDeskSection}
                   disabled={busy !== null}
-                  onChange={(event) => setRestoreDeskSection(event.target.checked)}
+                  onCheckedChange={(checked) => setRestoreDeskSection(checked)}
                 />
                 This desk · photos, layouts, earlier saves, skin, hidden names
-              </label>
+              </Label>
             ) : null}
             {differentUnit ? (
-              <p className="text-xs text-muted-foreground">
+              <HelpText>
                 {`This backup is from a different unit (${differentUnit}). The connected pedal is ${connectedUuid}.`}
-              </p>
+              </HelpText>
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button
@@ -355,7 +355,7 @@ export function BackupRestore() {
       {midiLog ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
-            <Label>MIDI log</Label>
+            <SectionHeading title="MIDI log" />
             <Button
               type="button"
               variant="outline"

@@ -40,4 +40,4 @@ A skin sets tokens and styles pieces by `data-slot`. It should not need to know 
 
 ## Moving the screens over
 
-App settings, Connect, Controller settings, Edit presets, then the board.
+Done: App settings. Next: Connect, Controller settings, Edit presets, then the board.

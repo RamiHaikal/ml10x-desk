@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { HelpText } from "@/components/ui/help-text";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -37,7 +38,7 @@ export function PedalPhotoSearchSetting() {
         />
         Search pedal photos online
       </Label>
-      <p className="text-muted-foreground">
+      <HelpText>
         When this is on, searching for a pedal under Controller settings downloads the{" "}
         <a className="underline underline-offset-2" href={PEDAL_PLAYGROUND_SITE} target="_blank" rel="noreferrer">
           Pedal Playground
@@ -48,7 +49,7 @@ export function PedalPhotoSearchSetting() {
         </a>
         . ML10X Desk is not part of Pedal Playground. When it is off, the catalog is not downloaded, and you can still
         add your own photo or a generic one. Photos you already picked stay.
-      </p>
+      </HelpText>
     </div>
   );
 }
