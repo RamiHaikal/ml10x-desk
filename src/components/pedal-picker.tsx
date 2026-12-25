@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { HelpText } from "@/components/ui/help-text";
 import { Input } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
+import { Panel } from "@/components/ui/panel";
+import { StatusLine } from "@/components/status-line";
 import {
   addPedalToConnector,
   getPedalServerSnapshot,
@@ -198,9 +202,8 @@ export function PedalPicker({
   if (!assigning) {
     const names = assigned.map(pedalLabel).join(" › ");
     return (
-      <button
-        type="button"
-        className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-muted"
+      <ListRow
+        className="px-1.5 py-1"
         aria-label={assigned.length > 0 ? `Change pedal on ${label ?? "this jack"}: ${names}` : `Assign a pedal to ${label ?? "this jack"}`}
         data-pedal-picker={connectorId}
         onClick={() => {
@@ -220,14 +223,14 @@ export function PedalPicker({
         ) : (
           <span className="text-muted-foreground">+ Pedal</span>
         )}
-      </button>
+      </ListRow>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-background px-2 py-2 ring-1 ring-foreground/10">
+    <Panel tone="sunken" className="flex flex-col gap-2 rounded-lg p-2">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">Assign a pedal photo</p>
+        <HelpText>Assign a pedal photo</HelpText>
         <Button type="button" variant="ghost" size="sm" onClick={closeAssign}>
           Done
         </Button>
@@ -238,13 +241,11 @@ export function PedalPicker({
           <img src={pedal.image} alt="" className="h-12 w-auto max-w-full object-contain" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm">{pedalLabel(pedal)}</p>
-            <button
-              type="button"
-              className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+            <Button type="button" variant="ghost" size="xs" className="w-fit text-muted-foreground"
               onClick={() => removePedalFromConnector(connectorId, index)}
             >
               Remove
-            </button>
+            </Button>
           </div>
         </div>
       ))}
@@ -283,7 +284,7 @@ export function PedalPicker({
                 Online photo search is off. Turn it on in App settings › Pedal photos.
               </li>
             ) : null}
-            {searchOnline && catalogError ? <li className="px-2 py-1.5 text-sm text-destructive">{catalogError}</li> : null}
+            {searchOnline && catalogError ? <li className="px-2 py-1.5"><StatusLine note={{ tone: "error", text: catalogError }} /></li> : null}
             {searchOnline && !catalog && !catalogError ? (
               <li className="px-2 py-1.5 text-sm text-muted-foreground">Loading Pedal Playground…</li>
             ) : null}
@@ -295,30 +296,26 @@ export function PedalPicker({
             ) : null}
             {matches.map((pedal) => (
               <li key={pedal.id}>
-                <button
-                  type="button"
+                <ListRow
                   role="option"
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(pedal)}
                 >
                   <img src={pedal.image} alt="" className="h-8 w-auto max-w-12 object-contain" />
                   <span className="truncate">{pedalLabel(pedal)}</span>
-                </button>
+                </ListRow>
               </li>
             ))}
             <li>
-              <button
-                type="button"
-                className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+              <ListRow
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={startAdd}
               >
                 {query.trim() ? `Add “${query.trim()}”` : "Add a pedal"}
-              </button>
+              </ListRow>
             </li>
             {searchOnline && catalog ? (
-              <li className="px-2 pt-1 pb-0.5 text-[10px] text-muted-foreground" data-photo-credit="">
+              <li className="px-2 pt-1 pb-0.5 text-2xs text-muted-foreground" data-photo-credit="">
                 Photos from{" "}
                 <a
                   className="underline underline-offset-2"
@@ -360,9 +357,7 @@ export function PedalPicker({
         </div>
       ) : null}
       <div className="flex flex-col gap-1">
-        <button
-          type="button"
-          className="w-fit text-xs text-muted-foreground underline-offset-2 hover:underline"
+        <Button type="button" variant="ghost" size="xs" className="w-fit text-muted-foreground"
           aria-expanded={genericsOpen}
           onClick={() => {
             setGenericsOpen((current) => !current);
@@ -371,26 +366,25 @@ export function PedalPicker({
           }}
         >
           Generic photo
-        </button>
+        </Button>
         {genericsOpen ? (
           <ul className="flex flex-col gap-1">
             {GENERIC_PHOTOS.map((photo) => (
               <li key={photo.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm hover:bg-muted"
+                <ListRow
+                  className="px-1 py-1"
                   onClick={() => chooseGeneric(photo)}
                 >
                   <img src={photo.image} alt="" className="h-10 w-10 shrink-0 object-contain" />
                   <span>{photo.name}</span>
-                </button>
+                </ListRow>
               </li>
             ))}
           </ul>
         ) : null}
       </div>
-      {saving ? <p className="text-xs text-muted-foreground">Saving the photo.</p> : null}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </div>
+      {saving ? <HelpText>Saving the photo.</HelpText> : null}
+      <StatusLine note={error ? { tone: "error", text: error } : null} />
+    </Panel>
   );
 }

@@ -4,8 +4,13 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFirstWriteGate } from "@/components/first-write-gate";
+import { SaveActions } from "@/components/save-actions";
+import { HelpText } from "@/components/ui/help-text";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ListRow } from "@/components/ui/list-row";
+import { Panel } from "@/components/ui/panel";
+import { SectionHeading } from "@/components/ui/section-heading";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -185,7 +190,7 @@ export function ControllerSettings() {
 
       <CardContent className="flex flex-col gap-6">
         {/* Save bar */}
-        <div className="sticky top-0 z-30 -mx-1 flex flex-wrap items-center gap-3 border-b border-border/80 bg-card/95 px-1 py-3 backdrop-blur-sm">
+        <div className="sticky top-0 z-sticky -mx-1 flex flex-wrap items-center gap-3 border-b border-border/80 bg-card/95 px-1 py-3 backdrop-blur-sm">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {anyPending ? (
               <p>
@@ -197,36 +202,31 @@ export function ControllerSettings() {
             {photosFailed ? (
               <div className="flex items-center gap-2" data-photos-failed="">
                 <StatusLine note={{ tone: "error", text: "Photo changes could not be saved on this computer." }} />
-                <Button type="button" size="xs" variant="outline" onClick={() => void retryPedalLibrary()}>
+                <Button type="button" size="sm" variant="outline" onClick={() => void retryPedalLibrary()}>
                   Try again
                 </Button>
               </div>
             ) : null}
           </div>
-          <Button type="button" variant="ghost" disabled={!anyPending || saving} onClick={draft.discardAll}>
-            Discard
-          </Button>
-          <Button
-            type="button"
-            data-save-controller=""
-            onClick={() => firstWrite.guard(() => void draft.save())}
-            disabled={!canSave}
-          >
-            {saving ? "Saving…" : "Save to pedal"}
-          </Button>
+          <SaveActions
+            canSave={canSave}
+            canDiscard={anyPending}
+            saving={saving}
+            onSave={() => firstWrite.guard(() => void draft.save())}
+            onDiscard={draft.discardAll}
+          />
           {firstWrite.prompt}
         </div>
 
         {/* MIDI & device — set once, so collapsed to a summary */}
         {memory.packets > 0 ? (
-          <section aria-label="MIDI & device" className="rounded-lg ring-1 ring-foreground/10">
-            <button
-              type="button"
-              className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left hover:bg-muted/40"
+          <Panel role="region" aria-label="MIDI & device">
+            <ListRow
+              className="flex-wrap gap-x-3 gap-y-1 rounded-xl px-3 py-2.5"
               aria-expanded={deviceOpen}
               onClick={() => setDeviceOpen((open) => !open)}
             >
-              <span className="text-sm font-semibold">MIDI & device</span>
+              <span data-slot="section-heading" className="font-heading text-sm font-semibold">MIDI & device</span>
               {globalsEdited > 0 ? (
                 <span className="inline-block size-1.5 rounded-full bg-primary" title="Unsaved" aria-label="Unsaved" />
               ) : null}
@@ -236,7 +236,7 @@ export function ControllerSettings() {
                 {onOff(draft.inputSplit)} · Bypass panel {onOff(draft.loopBypassPersistent)}
               </span>
               <span className="text-sm text-primary">{deviceOpen ? "Done" : "Edit"}</span>
-            </button>
+            </ListRow>
             {deviceOpen ? (
               <div className="grid gap-x-8 gap-y-5 border-t border-foreground/10 px-3 py-4 md:grid-cols-2">
                 <OptionRow label="MIDI channel" help={HELP.midiChannel} changed={draft.midiChannel !== memory.midiChannel}>
@@ -271,21 +271,22 @@ export function ControllerSettings() {
                 </OptionRow>
               </div>
             ) : null}
-          </section>
+          </Panel>
         ) : null}
 
         {/* Jacks: one row per jack, everything about it in that row */}
         {memory.connectors.length > 0 ? (
           <section aria-label="Jacks" className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h3 className="text-base font-semibold">Jacks</h3>
-                <p className="text-sm text-muted-foreground">
+            <SectionHeading
+              title="Jacks"
+              description={
+                <>
                   Name each jack and pick the pedal on it. Hover <Info className="inline size-3.5 align-[-2px]" /> for
                   what a column does.
-                </p>
-              </div>
-              <Label className="text-xs font-normal text-muted-foreground">
+                </>
+              }
+              action={
+                <Label className="text-xs font-normal text-muted-foreground">
                 <Switch
                   checked={sendReturnVisible}
                   disabled={sendReturnEdited}
@@ -294,9 +295,10 @@ export function ControllerSettings() {
                 />
                 Send & return names
               </Label>
-            </div>
+              }
+            />
 
-            <div className="overflow-x-auto rounded-lg ring-1 ring-foreground/10">
+            <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
               <table className="w-full min-w-[40rem] border-collapse text-sm" data-jack-table="">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b border-foreground/10">
@@ -399,18 +401,18 @@ export function ControllerSettings() {
                 })}
               </table>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <HelpText>
               {!draft.spillover ? "The pedal did not report its spillover setting, so that column is empty. " : null}
               To hide or show a jack’s name on the preset board, click the pedal on Edit presets.
-            </p>
+            </HelpText>
           </section>
         ) : null}
 
         {memory.packets > 0 ? (
-          <p className="border-t border-foreground/10 pt-3 text-xs text-muted-foreground">
+          <HelpText className="border-t border-foreground/10 pt-3">
             Firmware {memory.firmware ?? "not reported"} · UUID {memory.uuid ?? "not reported"}
             {memoryRead.portLabel ? ` · ${memoryRead.portLabel}` : ""}
-          </p>
+          </HelpText>
         ) : null}
       </CardContent>
       <ConfirmDialog
@@ -461,7 +463,7 @@ export function ControllerSettings() {
           />
           {screen ? null : (
             <span
-              className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums opacity-0 group-focus-within:opacity-100"
+              className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums opacity-0 group-focus-within:opacity-100"
               aria-hidden="true"
             >
               {value.length}/{limit}
@@ -518,7 +520,7 @@ function OptionRow({
             <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" title="Unsaved" />
           ) : null}
         </p>
-        <p className="text-xs leading-5 text-muted-foreground">{help}</p>
+        <HelpText>{help}</HelpText>
       </div>
       <div className="shrink-0">{children}</div>
     </div>
