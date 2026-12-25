@@ -41,7 +41,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 **A board you can play with**
 - Pedal photos on every jack, so a preset looks like your pedalboard instead of a list of loop names.
-- **Arrange by signal path** lays the whole preset out left to right in one click, and a reserve bench keeps unused loops out of the way.
+- A reserve bench keeps unused loops out of the way.
 - **Trace** a cable to see where it comes from and where it goes. Duplicate routes are marked.
 - **Randomize** a routing with every loop, or only the loops you pick, to find new sounds.
 - **Bypass** a loop inside an advanced preset: save it with the preset, or switch it live with the switch on its card.
