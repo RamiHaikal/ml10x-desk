@@ -7,7 +7,6 @@ import reactHooks from "eslint-plugin-react-hooks";
 const notMovedYet = [
   "src/components/connection-board.tsx",
   "src/components/jack-card.tsx",
-  "src/components/preset-library.tsx",
 ];
 
 const inClasses = (pattern, message) => [

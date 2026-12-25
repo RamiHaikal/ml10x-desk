@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useFirstWriteGate } from "@/components/first-write-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SaveActions } from "@/components/save-actions";
+import { HelpText } from "@/components/ui/help-text";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ListRow } from "@/components/ui/list-row";
+import { Panel } from "@/components/ui/panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConnectionBoard } from "@/components/connection-board";
 import { EarlierSaves } from "@/components/earlier-saves";
@@ -214,14 +217,6 @@ function BankPresets({
           </SelectContent>
         </Select>
         <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div className="flex items-end justify-between gap-3">
-            <h2 className="font-heading text-2xl leading-none">Presets</h2>
-            {loaded ? (
-              <p className="text-sm text-muted-foreground">
-                {refreshing ? "Refreshing" : needle ? `${visible.length} of ${rows.length}` : `${rows.length}`}
-              </p>
-            ) : null}
-          </div>
           {loaded && rows.length > 6 ? (
             <Input
               value={query}
@@ -230,6 +225,7 @@ function BankPresets({
               onChange={(event) => onQuery(event.target.value)}
             />
           ) : null}
+          {loaded && needle && visible.length > 0 ? <HelpText>{`${visible.length} of ${rows.length}`}</HelpText> : null}
           {bank === null ? (
             <p className="text-sm text-muted-foreground">Waiting for the pedal.</p>
           ) : waiting ? (
@@ -250,17 +246,14 @@ function BankPresets({
                 const selected = focus?.bank === preset.bank && focus.preset === preset.preset;
                 return (
                   <li key={`${preset.bank}-${preset.preset}`}>
-                    <button
+                    <ListRow
                       id={`preset-${preset.bank}-${preset.preset}`}
-                      type="button"
+                      selected={selected}
                       role="option"
                       data-preset-option="true"
                       aria-selected={selected}
                       disabled={bankLoading !== null}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
-                        selected ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-                      )}
+                      className="gap-3 py-2"
                       onClick={() => onPreset(preset)}
                       onKeyDown={(event) => {
                         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -281,7 +274,7 @@ function BankPresets({
                           className={cn("size-2 shrink-0 rounded-full", selected ? "bg-primary-foreground" : "bg-primary")}
                         />
                       ) : null}
-                    </button>
+                    </ListRow>
                   </li>
                 );
               })}
@@ -417,9 +410,9 @@ function PresetConnections({
 
   if (!focus) {
     return (
-      <section className="flex h-full min-h-0 flex-col justify-center overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
+      <Panel role="region" className="flex h-full min-h-0 flex-col justify-center overflow-hidden p-5">
         <h2 className="font-heading text-2xl">Connections</h2>
-      </section>
+      </Panel>
     );
   }
   const preset = openPreset;
@@ -486,7 +479,7 @@ function PresetConnections({
 
   const showFocusDetail = focus.phase === "loading" || focus.phase === "error";
   return (
-    <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
+    <Panel role="region" aria-label="Preset" className="flex h-full min-h-0 flex-col gap-4 overflow-hidden p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
@@ -499,7 +492,7 @@ function PresetConnections({
                 <Label htmlFor={`preset-name-${focus.bank}-${focus.preset}`} className="text-xs text-muted-foreground">
                   Name
                 </Label>
-                <p className="text-[10px] text-muted-foreground tabular-nums">
+                <p className="text-2xs text-muted-foreground tabular-nums">
                   {draftName.length}/{PRESET_NAME_LIMIT}
                 </p>
               </div>
@@ -523,55 +516,43 @@ function PresetConnections({
             {mode ? (
               <div data-preset-mode={mode} className="flex min-h-11 max-w-60 flex-col justify-center gap-1">
                 <p className="flex items-center gap-1.5">
-                  <Badge variant={mode === "Advanced" ? "default" : "outline"} className="h-6 px-2.5 text-sm">
+                  <Badge variant={mode === "Advanced" ? "default" : "outline"} size="lg">
                     {mode}
                   </Badge>
                   {turnsAdvanced ? (
                     <>
                       <ArrowRight className="size-4 text-muted-foreground" aria-label="changes to" />
-                      <Badge className="h-6 px-2.5 text-sm">Advanced</Badge>
+                      <Badge size="lg">Advanced</Badge>
                     </>
                   ) : null}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <HelpText>
                   {turnsAdvanced
                     ? "This wiring needs an advanced preset."
                     : mode === "Advanced"
                       ? "Splits and merges allowed."
                       : "One chain, no splits or merges."}
-                </p>
+                </HelpText>
               </div>
             ) : null}
             </div>
           ) : (
-            <h2 className="font-heading text-3xl leading-tight">{line?.title ?? `Preset ${focus.preset}`}</h2>
+            <h2 className="font-heading text-2xl leading-tight">{line?.title ?? `Preset ${focus.preset}`}</h2>
           )}
           {showFocusDetail ? <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">{focus.detail}</p> : null}
         </div>
-        <div className="relative z-50 flex flex-col items-start gap-2">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              data-save-preset=""
-              onClick={() => firstWrite.guard(requestSave)}
-              disabled={!dirty || saving}
-            >
-              {saving ? "Saving…" : "Save to pedal"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              data-discard-preset=""
-              title="Put back what the pedal has stored"
-              disabled={!dirty || saving}
-              onClick={() => {
-                revisionToken.current += 1;
-                setRevisionApply({ token: revisionToken.current, connections: loaded, name: loadedName, bypass: loadedBypass });
-                setStatus(null);
-              }}
-            >
-              Discard
-            </Button>
+        <div className="relative z-menu ml-auto flex flex-col items-end gap-2">
+          <SaveActions
+            canSave={dirty}
+            canDiscard={dirty}
+            saving={saving}
+            onSave={() => firstWrite.guard(requestSave)}
+            onDiscard={() => {
+              revisionToken.current += 1;
+              setRevisionApply({ token: revisionToken.current, connections: loaded, name: loadedName, bypass: loadedBypass });
+              setStatus(null);
+            }}
+          >
             {preset?.hasBody ? (
               <EarlierSaves
                 bank={focus.bank}
@@ -585,7 +566,7 @@ function PresetConnections({
                 }}
               />
             ) : null}
-          </div>
+          </SaveActions>
           {firstWrite.prompt}
           <ConfirmDialog
             open={askingAdvanced}
@@ -678,6 +659,6 @@ function PresetConnections({
           }}
         />
       ) : null}
-    </section>
+    </Panel>
   );
 }

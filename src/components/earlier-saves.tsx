@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { StatusLine } from "@/components/status-line";
 import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
 import { loadPresetRevisions } from "@/lib/preset-revision-store";
 import type { PresetRevision } from "@/lib/preset-revision";
 
@@ -93,11 +95,11 @@ export function EarlierSaves({
       {open ? (
         <div
           id="earlier-saves-list"
-          className="absolute top-full right-0 z-30 mt-2 w-72 rounded-lg bg-popover p-2 shadow-lg ring-1 ring-foreground/10"
+          className="absolute top-full right-0 z-sticky mt-2 w-72 rounded-lg bg-popover p-2 shadow-lg ring-1 ring-foreground/10"
         >
           {!loaded ? <p className="px-2 py-1.5 text-sm text-muted-foreground">Loading earlier saves…</p> : null}
           {loaded && failed ? (
-            <p className="px-2 py-1.5 text-sm text-muted-foreground">Earlier saves could not be loaded.</p>
+            <div className="px-2 py-1.5"><StatusLine note={{ tone: "error", text: "Earlier saves could not be loaded." }} /></div>
           ) : null}
           {loaded && !failed && revisions.length === 0 ? (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">No earlier saves for this preset.</p>
@@ -106,9 +108,8 @@ export function EarlierSaves({
             <ul className="max-h-64 overflow-y-auto">
               {revisions.map((revision) => (
                 <li key={revision.id}>
-                  <button
-                    type="button"
-                    className="flex w-full flex-col rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
+                  <ListRow
+                    className="flex-col items-stretch gap-0"
                     data-earlier-save=""
                     data-revision-id={revision.id}
                     disabled={disabled}
@@ -124,7 +125,7 @@ export function EarlierSaves({
                     <span className="text-xs text-muted-foreground">
                       {revisionWhen(revision.savedAt)} · {revisionWires(revision.connections.length)}
                     </span>
-                  </button>
+                  </ListRow>
                 </li>
               ))}
             </ul>

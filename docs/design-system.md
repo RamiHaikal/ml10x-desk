@@ -41,4 +41,4 @@ A skin sets tokens and styles pieces by `data-slot`. It should not need to know 
 
 ## Moving the screens over
 
-Done: App settings, Connect, Controller settings. Next: Edit presets, then the board.
+Done: App settings, Connect, Controller settings, Edit presets. Next: the board (`connection-board.tsx`, `jack-card.tsx`).
