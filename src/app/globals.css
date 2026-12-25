@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Every skin is dark already, so nothing uses `dark:`. Kept so a pasted component's `dark:` classes do not follow the system setting. */
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -252,7 +253,8 @@
 
 [data-synth="wavetable"] [data-desk-tabs] > [role="tablist"] {
   display: grid;
-  grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min-content, 1fr);
   gap: 0;
   padding: 0;
   background: transparent;
@@ -303,7 +305,8 @@
 
 [data-synth="neon"] [data-desk-tabs] > [role="tablist"] {
   display: grid;
-  grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min-content, 1fr);
   gap: 0;
   padding: 0;
   background: transparent;
@@ -485,6 +488,11 @@
 [data-synth="phosphor"] input,
 [data-synth="phosphor"] [data-slot="select-trigger"] {
   border-radius: 0;
+}
+
+/* An edited name keeps its own tint, which marks it as unsaved. */
+[data-synth="phosphor"] input:not([data-changed]),
+[data-synth="phosphor"] [data-slot="select-trigger"] {
   background: oklch(0.12 0.03 230);
 }
 

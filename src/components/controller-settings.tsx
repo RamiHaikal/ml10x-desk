@@ -453,9 +453,9 @@ export function ControllerSettings() {
             aria-label={`${what} for ${jack}`}
             data-changed={changed ? "" : undefined}
             className={
-              "h-8 border-transparent bg-transparent shadow-none hover:border-input dark:bg-transparent " +
+              "h-8 border-transparent bg-transparent shadow-none hover:border-input " +
               (screen ? "w-14 text-center font-mono " : "pr-11 ") +
-              (changed ? "bg-primary/10 dark:bg-primary/15" : "")
+              (changed ? "bg-primary/10" : "")
             }
             onChange={(event) => draft.setName(field, connector.id, cleanName(event.target.value, limit))}
           />
@@ -544,7 +544,7 @@ function OptionSelect({
         if (next !== null) onChange(next);
       }}
     >
-      <SelectTrigger className="h-9 w-40" aria-label={label}>
+      <SelectTrigger className="w-40" aria-label={label}>
         <SelectValue placeholder="Not reported" />
       </SelectTrigger>
       <SelectContent>

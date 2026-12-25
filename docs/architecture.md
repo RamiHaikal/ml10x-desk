@@ -226,7 +226,7 @@ The desk is skinned as synth software, not a paper document. Four skins live in 
 | Faceplate | Hardware panel. Barlow Condensed legends at 16.5px, centered Style field, wood rails |
 | Phosphor | LCD menu. Share Tech Mono, framed screen, text keys, scanlines |
 
-Prefer those tokens and the `data-desk-shell` / `data-desk-tabs` / `data-style-bar` hooks rather than hard-coded colors, so a skin still reaches type, placement, and the board traces.
+Prefer those tokens and the `data-desk-shell` / `data-desk-tabs` / `data-style-bar` hooks rather than hard-coded colors, so a skin still reaches type, placement, and the board traces. Every skin is dark, so do not add `dark:` classes. A link that looks like a button is `LinkButton` (`ui/button.tsx`), not an `<a>` with button classes. Controls keep their default height unless they sit beside a taller one, as the MIDI output select does on Connect.
 
 ## Out of scope unless the maintainer asks
 

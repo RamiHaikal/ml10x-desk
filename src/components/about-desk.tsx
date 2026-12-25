@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import type { DesktopAppInfo } from "@/lib/desktop-bridge";
 
 const ISSUES_URL = "https://github.com/RamiHaikal/ml10x-editor/issues";
@@ -77,13 +77,13 @@ export function AboutDesk() {
             Open data folder
           </Button>
         ) : null}
-        <a className={buttonVariants({ variant: "outline" })} href={ISSUES_URL} target="_blank" rel="noreferrer">
+        <LinkButton variant="outline" href={ISSUES_URL} target="_blank" rel="noreferrer">
           Report a problem
-        </a>
+        </LinkButton>
         {isDesktop ? (
-          <a className={buttonVariants({ variant: "ghost" })} href="/third-party-notices.txt" target="_blank" rel="noreferrer">
+          <LinkButton variant="ghost" href="/third-party-notices.txt" target="_blank" rel="noreferrer">
             Third-party notices
-          </a>
+          </LinkButton>
         ) : null}
       </div>
       {openFailed ? (

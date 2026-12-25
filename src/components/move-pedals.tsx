@@ -270,7 +270,7 @@ export function MovePedals() {
                           if (updated) setMove(updated);
                         }}
                       >
-                        <SelectTrigger className="h-8 w-44" aria-label={`Where ${row.label} is now`}>
+                        <SelectTrigger className="w-44" aria-label={`Where ${row.label} is now`}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

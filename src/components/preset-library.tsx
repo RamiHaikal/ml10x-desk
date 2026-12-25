@@ -202,7 +202,7 @@ function BankPresets({
             onBank(next);
           }}
         >
-          <SelectTrigger className="h-10 w-full" aria-label="Bank">
+          <SelectTrigger className="w-full" aria-label="Bank">
             <SelectValue placeholder="Choose a bank" />
           </SelectTrigger>
           <SelectContent>
