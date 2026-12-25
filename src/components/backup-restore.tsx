@@ -334,6 +334,7 @@ export function BackupRestore() {
       {picked ? (
         <ConfirmDialog
           open={confirming}
+          tone="destructive"
           title={restorePedalSection && picked.pedal ? "Replace what is on the pedal?" : "Replace this desk’s saved data?"}
           action={restorePedalSection && picked.pedal ? "Replace and restore" : "Replace"}
           onCancel={() => setConfirming(false)}

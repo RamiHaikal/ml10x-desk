@@ -644,6 +644,8 @@ export function ConnectionBoard({
       }
       // Every tab stays mounted. Undo must not change a board nobody can see.
       if (!stageRef.current || stageRef.current.getClientRects().length === 0) return;
+      // A question is open over the board. Undo must not change the wiring it asks about.
+      if (document.querySelector("[data-confirm-dialog]")) return;
       if (event.key === "Escape") {
         setSelectedWire(null);
         setSelection([]);

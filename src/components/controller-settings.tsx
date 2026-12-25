@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusLine } from "@/components/status-line";
 import { PedalPicker } from "@/components/pedal-picker";
 import { useControllerDraft, type NameField } from "@/components/use-controller-draft";
@@ -213,7 +214,7 @@ export function ControllerSettings() {
           >
             {saving ? "Saving…" : "Save to pedal"}
           </Button>
-          {firstWrite.prompt ? <div className="basis-full">{firstWrite.prompt}</div> : null}
+          {firstWrite.prompt}
         </div>
 
         {/* MIDI & device — set once, so collapsed to a summary */}
@@ -320,7 +321,6 @@ export function ControllerSettings() {
                   if (!tip && !ring) return null;
                   const loop = pair.left <= 9;
                   const linked = Boolean(tip && ring && library.links.some((link) => link.left === pair.left));
-                  const asking = askingPair?.left === pair.left;
                   const splitIgnoresRing = pair.title === "Input" && draft.inputSplit === true;
                   return (
                     <tbody key={pair.title} data-jack-group={pair.title}>
@@ -346,17 +346,6 @@ export function ControllerSettings() {
                               </span>
                             ) : null}
                           </div>
-                          {asking && tip && ring ? (
-                            <StereoChoice
-                              tipPedals={pedalsOnConnector(library, tip.id).map(pedalLabel).join(" › ")}
-                              ringPedals={pedalsOnConnector(library, ring.id).map(pedalLabel).join(" › ")}
-                              onPick={(keep) => {
-                                linkConnectors(pair.left, pair.right, keep);
-                                setAskingPair(null);
-                              }}
-                              onCancel={() => setAskingPair(null)}
-                            />
-                          ) : null}
                         </td>
                       </tr>
                       {[tip, ring].map((connector, index) => {
@@ -424,8 +413,29 @@ export function ControllerSettings() {
           </p>
         ) : null}
       </CardContent>
+      <ConfirmDialog
+        open={askingPair !== null}
+        title={`Which side is the stereo pedal on Loop ${askingPair?.title ?? ""}?`}
+        action="Keep tip"
+        other={{ label: "Keep ring", onSelect: () => pickStereo("right") }}
+        onConfirm={() => pickStereo("left")}
+        onCancel={() => setAskingPair(null)}
+        data-ask-stereo=""
+      >
+        {`Tip and ring have different pedals, and a stereo loop keeps only one side. Tip: ${pedalNames(askingPair?.left)}. Ring: ${pedalNames(askingPair?.right)}.`}
+      </ConfirmDialog>
     </Card>
   );
+
+  function pedalNames(connectorId: number | undefined) {
+    if (connectorId === undefined) return "";
+    return pedalsOnConnector(library, connectorId).map(pedalLabel).join(" › ") || "no pedal";
+  }
+
+  function pickStereo(keep: "left" | "right") {
+    if (askingPair) linkConnectors(askingPair.left, askingPair.right, keep);
+    setAskingPair(null);
+  }
 
   function nameCell(field: NameField, connector: ConnectorMemory, jack: string) {
     const screen = field === "shortName";
@@ -485,35 +495,6 @@ function ColumnHead({ label, help, className = "" }: { label: string; help: stri
         <Info className="size-3.5 opacity-60" aria-label={help} role="img" />
       </span>
     </th>
-  );
-}
-
-function StereoChoice({
-  tipPedals,
-  ringPedals,
-  onPick,
-  onCancel,
-}: {
-  tipPedals: string;
-  ringPedals: string;
-  onPick: (keep: "left" | "right") => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="sticky left-3 mt-2 flex w-fit max-w-[calc(100vw-4rem)] flex-col gap-2 rounded-md bg-background p-2 ring-1 ring-foreground/10">
-      <p className="text-xs">Tip and ring have different pedals. Which one is the stereo pedal?</p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => onPick("left")}>
-          {tipPedals || "Tip’s pedal"}
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => onPick("right")}>
-          {ringPedals || "Ring’s pedal"}
-        </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </div>
   );
 }
 

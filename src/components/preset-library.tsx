@@ -39,6 +39,7 @@ import {
   subscribePresetDrafts,
 } from "@/lib/preset-drafts";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusLine, type StatusNote } from "./status-line";
 import { usePedal } from "./pedal-connection";
 function presetLine(preset: PresetMemory) {
@@ -479,6 +480,10 @@ function PresetConnections({
     else saveOpenPreset();
   }
 
+  const askingAdvanced = askAdvanced === slot && turnsAdvanced && dirty && !saving;
+  // A question that no longer applies is dropped, so it cannot open again by itself later.
+  if (askAdvanced !== null && !askingAdvanced) setAskAdvanced(null);
+
   const showFocusDetail = focus.phase === "loading" || focus.phase === "error";
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
@@ -582,37 +587,21 @@ function PresetConnections({
             ) : null}
           </div>
           {firstWrite.prompt}
-          {askAdvanced === slot && turnsAdvanced && dirty && !saving ? (
-            <div
-              role="alertdialog"
-              aria-labelledby="ask-advanced-title"
-              data-ask-advanced=""
-              className="flex max-w-md flex-col gap-3 rounded-md border border-primary/60 bg-card p-3 text-sm shadow-lg"
-            >
-              <p id="ask-advanced-title" className="font-medium">
-                Change this preset to Advanced?
-              </p>
-              <p className="text-muted-foreground">
-                This wiring has a split, a merge, or a second feed into an output, which a simple preset cannot hold.
-                Advanced presets can only be edited in an editor, not on the pedal, and this desk cannot change one back
-                to Simple.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setAskAdvanced(null);
-                    saveOpenPreset();
-                  }}
-                >
-                  Save as Advanced
-                </Button>
-                <Button type="button" variant="ghost" onClick={() => setAskAdvanced(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          <ConfirmDialog
+            open={askingAdvanced}
+            title="Change this preset to Advanced?"
+            action="Save as Advanced"
+            onConfirm={() => {
+              setAskAdvanced(null);
+              saveOpenPreset();
+            }}
+            onCancel={() => setAskAdvanced(null)}
+            data-ask-advanced=""
+          >
+            This wiring has a split, a merge, or a second feed into an output, which a simple preset cannot hold.
+            Advanced presets can only be edited in an editor, not on the pedal, and this desk cannot change one back
+            to Simple.
+          </ConfirmDialog>
           <StatusLine note={status} />
         </div>
       </div>

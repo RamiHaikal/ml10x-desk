@@ -324,6 +324,7 @@ export function MovePedals() {
       <StatusLine note={transfer === "stopping" && busy === "read" ? STOPPING : note} />
       <ConfirmDialog
         open={confirming}
+        tone="destructive"
         title="Rewrite every preset for the new layout?"
         action="Move pedals"
         onCancel={() => setConfirming(false)}
