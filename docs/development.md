@@ -47,3 +47,9 @@ connected loops on the preset grid; unused ones in a vertical reserve bench on t
 2. Write `docs/release-notes/<version>.md`.
 3. Merge to `main`, then push the tag `v<version>`. The `release` workflow builds the setup on a Windows runner and attaches it to a draft GitHub Release. A version with a hyphen (such as `0.9.0-beta`) is marked as a pre-release.
 4. Check the draft and press Publish.
+
+## The download page
+
+`site/` is the public page at https://ramihaikal.github.io/ml10x-desk/: plain HTML, no build step. `.github/workflows/pages.yml` publishes it when a push to `main` changes that folder. Preview it with `python -m http.server 4190 --directory site`.
+
+Its download buttons ask the GitHub API for the newest published release, pre-releases included, that has all three files: `…Setup….exe`, `…arm64.dmg`, and `…x64.dmg`. Renaming those files in the release breaks the lookup, and the buttons then use the links written in the HTML. Renaming the repository changes the page's address, with no redirect.

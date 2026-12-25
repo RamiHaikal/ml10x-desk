@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ML10X Desk</title>
+<meta name="description" content="A free, open-source desktop editor for the Morningstar ML10X loop switcher, for Windows and Mac. Unofficial.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ML10X Desk: a free editor for the Morningstar ML10X">
+<meta property="og:description" content="See your real pedals, wire presets by dragging cables, and back up everything. Free for Windows and Mac. Unofficial.">
+<meta property="og:url" content="https://ramihaikal.github.io/ml10x-desk/">
+<meta property="og:image" content="https://ramihaikal.github.io/ml10x-desk/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="sora.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Sora;src:url(sora.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--bg:oklch(.2 .012 230);--card:oklch(.27 .014 230);--line:oklch(.38 .016 230);--ink:oklch(.95 .01 200);--soft:oklch(.79 .02 220);--teal:oklch(.82 .14 175);--on-teal:oklch(.2 .03 180)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Sora,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.12;letter-spacing:-.03em;font-weight:600;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.2vw,56px)}h2{font-size:clamp(27px,3.4vw,40px)}h3{font-size:20px;letter-spacing:-.02em}
+p{margin:0;color:var(--soft);max-width:62ch}a{color:var(--teal);text-underline-offset:3px}strong{color:var(--ink);font-weight:600}
+img{display:block;width:100%;height:auto}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:6px}
+.band{padding:clamp(48px,7vw,96px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+.alt{background:var(--card)}
+.top{display:flex;align-items:center;gap:12px;font-weight:600;padding:18px max(5vw,16px)}
+.top img{width:36px}.top nav{margin-left:auto;display:flex;gap:22px;font-weight:400;font-size:15px}.top nav a{color:var(--ink);text-decoration:none;padding:10px 0}
+.hero{padding:clamp(28px,4vw,56px) max(5vw,16px) 0;background-image:linear-gradient(oklch(1 0 0/.035) 1px,transparent 1px),linear-gradient(90deg,oklch(1 0 0/.035) 1px,transparent 1px);background-size:28px 28px;text-align:center}
+.hero p{font-size:18px;margin:20px auto 28px}
+.hero small{display:block;margin:16px auto 40px;color:var(--soft);font-size:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:12px 26px;border-radius:10px;background:var(--teal);color:var(--on-teal);font-weight:600;text-decoration:none;font-size:17px}
+.btn:hover{filter:brightness(1.08)}.btn.alt2{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.shot{border-radius:12px;border:1px solid var(--line);overflow:hidden;display:block;background:var(--bg)}
+.hero .shot{max-width:1180px;margin:auto;border-bottom:0;border-radius:14px 14px 0 0}
+.head{display:grid;gap:14px;margin-bottom:clamp(28px,4vw,48px)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,4vw,56px)}
+figure{margin:0;display:grid;gap:18px;align-content:start}figcaption{display:grid;gap:8px}
+.wide{margin-bottom:clamp(36px,5vw,64px)}
+.side{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.plain{list-style:none;padding:0;margin:clamp(32px,4vw,52px) 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.plain li{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:8px;align-content:start}
+.looks{display:flex;flex-wrap:wrap;gap:10px;border:0;padding:0;margin:0 0 20px}
+.looks label{position:relative;cursor:pointer}.looks input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.looks span{display:flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--line)}
+.looks :checked+span{background:var(--teal);color:var(--on-teal);font-weight:600;box-shadow:none}
+.looks :focus-visible+span{outline:3px solid var(--teal);outline-offset:3px}
+.get{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.os{border:1.5px solid var(--line);border-radius:14px;padding:clamp(22px,3vw,34px);display:grid;gap:18px;align-content:start;background:var(--bg)}
+.os.mine{border-color:var(--teal)}.os .btn{width:100%;text-align:center}
+.os h3{font-size:24px}.os h4{margin:8px 0 0;font-size:16px;font-weight:600}
+ol,ul.dots{margin:0;padding-left:1.3em;color:var(--soft);display:grid;gap:10px}li::marker{color:var(--teal)}
+code{font-size:13px;background:var(--card);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+.note{margin-top:24px;font-size:15px}
+#phone{display:none;margin-bottom:24px;color:var(--ink)}
+footer{padding:36px max(5vw,16px) 48px;border-top:1px solid var(--line);font-size:14px}footer p{max-width:90ch;margin-bottom:12px}
+@media(max-width:820px){.pair,.side,.get{grid-template-columns:minmax(0,1fr)}.plain{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.top nav a:first-child{display:none}.hero .btn{width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="top"><img src="icon.svg" alt="" width="36" height="36">ML10X Desk
+  <nav aria-label="Main"><a href="#features">Features</a><a href="#download">Download</a><a href="https://github.com/RamiHaikal/ml10x-desk">GitHub</a></nav>
+</header>
+<main>
+<section class="hero">
+  <h1>See and wire your ML10X like your real pedalboard</h1>
+  <p>ML10X Desk is a free desktop editor for the Morningstar ML10X loop switcher. Drag cables between photos of your own pedals, and save the result to the pedal over USB.</p>
+  <div class="row"><a class="btn" id="hero-get" href="#download">Download for Windows or Mac</a><a class="btn alt2" href="#features">See what it does</a></div>
+  <small>For Windows and Mac. Open source. Unofficial: not made or supported by Morningstar.</small>
+  <a class="shot" href="img/look-wavetable.webp"><img src="img/look-wavetable.webp" width="2000" height="1111" alt="A preset on the connection board: an Enzo X splits into two distortion pedals, then runs in stereo through a TimeLine and a Descent to both outputs"></a>
+</section>
+
+<section class="band alt" id="features"><div class="in">
+  <div class="head"><h2>Your pedals, not loop numbers</h2><p>Put a photo on every loop and each preset looks like the board on your floor.</p></div>
+  <figure class="wide"><a class="shot" href="img/stereo.webp"><img loading="lazy" src="img/stereo.webp" width="1600" height="604" alt="TimeLine and Descent shown as single stereo cards with left and right ports"></a>
+    <figcaption><h3>Stereo pedals as one</h3><p>Flip one switch and both sides of a loop become a single card with left and right ports. You still wire each side however you like, and one click turns both on or off.</p></figcaption></figure>
+  <div class="side"><div class="head" style="margin:0"><h3>Several pedals in one loop</h3><p>If a loop holds a chain of pedals, add a photo for each one, in order. You can see at a glance what that loop switches in. Use your own photos, drawn generic ones, or an optional online search.</p></div>
+    <a class="shot" href="img/loops.webp"><img loading="lazy" src="img/loops.webp" width="1240" height="695" alt="The jack table, with a Golden Boy and a Katastrophe sharing one side of loop B and stereo switches on loops A and C"></a></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <div class="head"><h2>Make sense of complex routings</h2><p>Splits, merges and parallel paths stay readable, even when every loop is in use.</p></div>
+  <figure class="wide"><a class="shot" href="img/panel.webp"><img loading="lazy" src="img/panel.webp" width="1600" height="846" alt="The side panel open on a TimeLine, listing the connections into and out of it"></a>
+    <figcaption><h3>Click a pedal to see all its connections</h3><p>A side panel lists everything going in and out. Remove a connection or switch the loop on or off right there.</p></figcaption></figure>
+  <div class="pair">
+    <figure><a class="shot" href="img/trace.webp"><img loading="lazy" src="img/trace.webp" width="1500" height="473" alt="One cable highlighted from the Enzo X to the output, with everything else faded"></a><figcaption><h3>Trace a cable</h3><p>Click a cable and everything else fades, so you see where the signal comes from and where it goes.</p></figcaption></figure>
+    <figure><a class="shot" href="img/randomize.webp"><img loading="lazy" src="img/randomize.webp" width="1500" height="473" alt="A randomized routing that uses every loop"></a><figcaption><h3>Randomize</h3><p>Roll a new routing with all your loops, or only the ones you pick, to find sounds you would not have wired yourself.</p></figcaption></figure>
+  </div>
+  <ul class="plain">
+    <li><h3>Drag and drop</h3><p>Drag from one pedal to another to connect them. Undo and redo are always there.</p></li>
+    <li><h3>Live switches</h3><p>Turn a loop on or off from the screen while you play, or save its bypass state in an advanced preset.</p></li>
+    <li><h3>Name everything</h3><p>Presets, jacks and the two-letter names on the pedal's screen, plus spillover and MIDI settings.</p></li>
+  </ul>
+</div></section>
+
+<section class="band alt"><div class="in">
+  <div class="head"><h2>Change things without fear</h2><p>Experimenting is more fun when you can always go back.</p></div>
+  <div class="side wide"><div class="head" style="margin:0"><h3>Preset migration</h3><p>Rewired your board? Say where each pedal went, and every preset is updated to match. Names, photos and layouts move too. It saves a backup first and checks the pedal afterwards.</p><p>In the app it is called <strong>Move pedals to other loops</strong>, under App settings.</p></div>
+    <a class="shot" href="img/migration.webp"><img loading="lazy" src="img/migration.webp" width="1400" height="609" alt="A table of pedals with the loop each was on and the loop it is on now"></a></div>
+  <div class="side"><div class="head" style="margin:0"><h3>The last 20 saves of every preset</h3><p>Each time you save, the version it replaced is kept on your computer, ready to put back.</p><h3 style="margin-top:14px">One backup for everything</h3><p>One file holds all 512 presets, the controller settings, your photos and your layouts.</p></div>
+    <a class="shot" href="img/saves.webp"><img loading="lazy" src="img/saves.webp" width="1300" height="854" alt="A list of earlier saves of a preset, with dates and connection counts"></a></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <div class="head"><h2>Four looks</h2><p>Each one changes the type and layout as well as the colours.</p></div>
+  <fieldset class="looks" aria-label="Choose a look">
+    <label><input type="radio" name="look" id="look-wavetable" value="wavetable" checked><span>Wavetable</span></label>
+    <label><input type="radio" name="look" id="look-neon" value="neon"><span>Neon</span></label>
+    <label><input type="radio" name="look" id="look-faceplate" value="faceplate"><span>Faceplate</span></label>
+    <label><input type="radio" name="look" id="look-phosphor" value="phosphor"><span>Phosphor</span></label>
+  </fieldset>
+  <a class="shot" id="look-link" href="img/look-wavetable.webp"><img loading="lazy" id="look-img" src="img/look-wavetable.webp" width="2000" height="1111" alt="The same preset in the Wavetable look"></a>
+</div></section>
+
+<section class="band alt" id="download"><div class="in">
+  <div class="head"><h2>Download ML10X Desk</h2><p>Version <strong id="ver">0.9.8-beta</strong>. Free, with no account, no tracking and nothing else to install.</p></div>
+  <p id="phone">You seem to be on a phone or tablet. ML10X Desk runs on a computer, so open this page there to download it.</p>
+  <div class="get">
+    <div class="os" id="win"><h3>Windows</h3><p>Windows 10 or 11, 64-bit.</p>
+      <a class="btn" id="dl-win" href="https://github.com/RamiHaikal/ml10x-desk/releases/download/v0.9.8-beta/ML10X-Desk-Setup-0.9.8-beta.exe">Download for Windows</a>
+      <h4>How to install</h4>
+      <ol><li>Open the file you downloaded.</li><li>Windows will say it protected your PC, because the app is not code-signed yet. Click <strong>More info</strong>, then <strong>Run anyway</strong>.</li><li>Follow the setup, then open ML10X Desk from the Start menu.</li></ol></div>
+    <div class="os" id="mac"><h3>Mac</h3><p>Not sure which one? Open the Apple menu and click <strong>About This Mac</strong>.</p>
+      <a class="btn" id="dl-arm" href="https://github.com/RamiHaikal/ml10x-desk/releases/download/v0.9.8-beta/ML10X-Desk-0.9.8-beta-mac-arm64.dmg">Mac with Apple chip (M1 or newer)</a>
+      <a class="btn alt2" id="dl-x64" href="https://github.com/RamiHaikal/ml10x-desk/releases/download/v0.9.8-beta/ML10X-Desk-0.9.8-beta-mac-x64.dmg">Mac with Intel chip</a>
+      <h4>How to install</h4>
+      <ol><li>Open the file and drag <strong>ML10X Desk</strong> to Applications.</li><li>Try to open it once. macOS will refuse, because the app is not signed with Apple yet.</li><li>Go to <strong>System Settings › Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</li></ol>
+      <p style="font-size:14px">If there is no such button, or macOS says the app is damaged, run this in Terminal: <code>xattr -dr com.apple.quarantine "/Applications/ML10X Desk.app"</code></p></div>
+  </div>
+  <p class="note">To update later, install the new version over the old one. Your data stays. <a href="https://github.com/RamiHaikal/ml10x-desk/releases">All versions and release notes</a></p>
+</div></section>
+
+<section class="band"><div class="in pair">
+  <div class="head" style="margin:0;align-content:start"><h2>Connect your pedal</h2>
+    <ol><li>Close Morningstar's editor. Only one program at a time can talk to the pedal.</li><li>Plug the ML10X into your computer over USB.</li><li>Open ML10X Desk, pick the ML10X, and click <strong>Connect</strong>. It reads the whole pedal in a few seconds and opens the preset you are on.</li></ol>
+    <p><strong>Before your first save, make a backup</strong> with Morningstar's editor and another in App settings. Save to pedal changes what is stored on the ML10X.</p></div>
+  <div class="head" style="margin:0;align-content:start"><h2>Good to know</h2>
+    <ul class="dots"><li>This is a beta, tested on ML10X firmware 1.2.0.251124441. Other versions have not been tested.</li><li>The Mac app is newer and less tested than the Windows one.</li><li>It works with the ML10X only, not the MC controllers.</li><li>It cannot open Morningstar's backup files. It uses its own.</li><li>It cannot turn an advanced preset back into a simple one. Use Morningstar's editor for that.</li><li>Your photos, layouts and earlier saves stay on your computer. The app only goes online if you turn on the pedal photo search.</li></ul>
+    <p>Something not working? <a href="https://github.com/RamiHaikal/ml10x-desk/issues">Report a problem</a></p></div>
+</div></section>
+</main>
+<footer><div class="in">
+  <p>ML10X Desk is an independent project by Rami Haikal. It is not made, endorsed or supported by Morningstar Engineering. Morningstar and ML10X are trademarks of Morningstar Engineering, used here only to say which pedal this app works with.</p>
+  <p>Pedal photos in the screenshots are from <a href="https://www.pedalplayground.com">Pedal Playground</a> and its contributors. Other product names belong to their owners.</p>
+  <p><a href="https://github.com/RamiHaikal/ml10x-desk">Source code</a> under the MIT licence.</p>
+</div></footer>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  for (const input of document.querySelectorAll('.looks input')) input.addEventListener('change', () => {
+    const src = `img/look-${input.value}.webp`;
+    $('look-img').src = src; $('look-link').href = src;
+    $('look-img').alt = `The same preset in the ${input.nextElementSibling.textContent} look`;
+  });
+
+  const ua = navigator.userAgent;
+  const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (/Android|iPhone|iPad|iPod/.test(ua) || touchMac) $('phone').style.display = 'block';
+  else if (/Windows/.test(ua)) $('win').classList.add('mine');
+  else if (/Macintosh/.test(ua)) { $('mac').classList.add('mine'); $('mac').parentNode.prepend($('mac')); }
+
+  // Point the buttons at the newest release (betas included). The links in the HTML stay if this fails.
+  const ours = 'https://github.com/RamiHaikal/ml10x-desk/releases/download/';
+  fetch('https://api.github.com/repos/RamiHaikal/ml10x-desk/releases?per_page=10')
+    .then((reply) => (reply.ok ? reply.json() : []))
+    .then((releases) => {
+      for (const release of releases) {
+        const link = (pattern) => release.assets.find((file) => pattern.test(file.name) && file.browser_download_url.startsWith(ours))?.browser_download_url;
+        const found = { 'dl-win': link(/Setup.*\.exe$/), 'dl-arm': link(/arm64\.dmg$/), 'dl-x64': link(/x64\.dmg$/) };
+        if (release.draft || Object.values(found).some((url) => !url)) continue;
+        for (const [id, url] of Object.entries(found)) $(id).href = url;
+        $('ver').textContent = release.tag_name.replace(/^v/, '');
+        break;
+      }
+    })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>

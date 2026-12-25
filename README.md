@@ -8,6 +8,8 @@ A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows a
 
 ## Download
 
+**[Download page](https://ramihaikal.github.io/ml10x-desk/)**: buttons for Windows and Mac, with install steps.
+
 Get the latest version from the **[Releases page](https://github.com/RamiHaikal/ml10x-desk/releases)**. Nothing else to install: no browser, Node.js, or drivers. To update, install the new version over the old one. Your data stays.
 
 **Windows** (10 or 11, 64-bit): `ML10X-Desk-Setup-<version>.exe`
