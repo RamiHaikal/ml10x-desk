@@ -6,7 +6,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section-heading";
 import type { DesktopAppInfo } from "@/lib/desktop-bridge";
 
-const ISSUES_URL = "https://github.com/RamiHaikal/ml10x-editor/issues";
+const ISSUES_URL = "https://github.com/RamiHaikal/ml10x-desk/issues";
 
 /** App settings › About: version, what this desk is, where it keeps its files. */
 export function AboutDesk() {

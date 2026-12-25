@@ -8,7 +8,7 @@ A free desktop editor for the **Morningstar ML10X** loop switcher, for Windows a
 
 ## Download
 
-Get the latest version from the **[Releases page](https://github.com/RamiHaikal/ml10x-editor/releases)**. Nothing else to install: no browser, Node.js, or drivers. To update, install the new version over the old one. Your data stays.
+Get the latest version from the **[Releases page](https://github.com/RamiHaikal/ml10x-desk/releases)**. Nothing else to install: no browser, Node.js, or drivers. To update, install the new version over the old one. Your data stays.
 
 **Windows** (10 or 11, 64-bit): `ML10X-Desk-Setup-<version>.exe`
 - The setup is **not code-signed yet**. Windows SmartScreen will say "Windows protected your PC": click **More info**, then **Run anyway**.
@@ -102,7 +102,7 @@ Morningstar's own editor runs in a web browser at editor.morningstar.io. ML10X D
 
 ## Report a problem
 
-[Open an issue](https://github.com/RamiHaikal/ml10x-editor/issues). Please say which firmware your ML10X runs and what you did, and attach the server log named in **App settings › About** if the desk failed.
+[Open an issue](https://github.com/RamiHaikal/ml10x-desk/issues). Please say which firmware your ML10X runs and what you did, and attach the server log named in **App settings › About** if the desk failed.
 
 ## Build from source
 
