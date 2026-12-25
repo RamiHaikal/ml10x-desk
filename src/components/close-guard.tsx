@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BusyOverlay } from "@/components/busy-overlay";
 import { usePedal } from "@/components/pedal-connection";
 import { firstWriteAcknowledged } from "@/lib/first-write";
 import { isPedalLibraryDirty, savePedalLibrary, startPedalAutosave, subscribePedals } from "@/lib/pedal-library";
@@ -114,15 +115,5 @@ export function CloseGuard() {
   }, [whenIdle]);
 
   if (!saving) return null;
-  return (
-    <div
-      role="status"
-      data-saving-all=""
-      className="fixed inset-0 z-dialog flex flex-col items-center justify-center gap-3 bg-background/85 p-6 text-center"
-    >
-      <span className="size-8 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
-      <p className="text-lg font-medium">Saving before closing</p>
-      <p className="text-sm text-muted-foreground">{saving}</p>
-    </div>
-  );
+  return <BusyOverlay data-saving-all="" title="Saving before closing" detail={saving} />;
 }

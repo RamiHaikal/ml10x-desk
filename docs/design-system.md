@@ -28,6 +28,7 @@ Colors come from the skin tokens in `globals.css`. Every skin is dark, so there 
 | `Badge` | States and small marks: `xs`, default, `lg` |
 | `StatusLine` | Results and failures, beside the button |
 | `ConfirmDialog` | Every question |
+| `BusyOverlay` | Work that must finish before anything else is pressed |
 | `SaveActions` | Discard, then Save to pedal at the far right |
 
 ## Skins
@@ -40,4 +41,4 @@ A skin sets tokens and styles pieces by `data-slot`. It should not need to know 
 
 ## Moving the screens over
 
-Done: App settings. Next: Connect, Controller settings, Edit presets, then the board.
+Done: App settings, Connect. Next: Controller settings, Edit presets, then the board.

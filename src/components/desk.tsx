@@ -30,6 +30,8 @@ import type { MemoryPhase } from "@/hooks/use-device-memory";
 import { useWebMidi, type MidiPhase } from "@/hooks/use-web-midi";
 import { ensureBoardLayouts } from "@/lib/board-layout-store";
 import { CloseGuard } from "@/components/close-guard";
+import { BusyOverlay } from "@/components/busy-overlay";
+import { StatusLine } from "@/components/status-line";
 
 const CONNECT_LIMIT_MS = 45_000;
 const CONNECT_STALLED =
@@ -275,9 +277,7 @@ export function Desk() {
               onProbe={() => void midi.probe()}
               onDisconnect={midi.disconnect}
             />
-            {connectFault ? (
-              <p className="text-sm leading-6 text-destructive">{connectFault}</p>
-            ) : null}
+            <StatusLine note={connectFault ? { tone: "error", text: connectFault } : null} />
           </CardContent>
         </Card>
             </TabsPanel>
@@ -347,34 +347,11 @@ export function Desk() {
         </PedalConnection>
       </main>
       {opening ? (
-        <ConnectOverlay
+        <BusyOverlay
           title={selectedOutput ? `Connecting to ${selectedOutput.name}` : "Connecting"}
           detail={connectCaption}
         />
       ) : null}
-      </div>
-    </div>
-  );
-}
-
-function ConnectOverlay({ title, detail }: { title: string; detail: string }) {
-  const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    frame.current?.focus();
-  }, []);
-  return (
-    <div
-      ref={frame}
-      tabIndex={-1}
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="absolute inset-0 z-dialog flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm outline-none"
-    >
-      <div className="flex max-w-md flex-col items-center gap-4 text-center">
-        <span className="size-8 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
-        <h2 className="font-heading text-3xl">{title}</h2>
-        <p className="text-sm leading-6 text-muted-foreground">{detail}</p>
       </div>
     </div>
   );
@@ -410,7 +387,7 @@ function ConnectionBody({
           This browser does not expose Web MIDI. Open the page in Chrome, Edge, Opera, or
           Brave, then try again.
         </p>
-        <Button type="button" variant="outline" className="h-11 sm:w-fit" onClick={onProbe}>
+        <Button type="button" variant="outline" size="lg" className="sm:w-fit" onClick={onProbe}>
           Try again
         </Button>
       </div>
@@ -420,10 +397,8 @@ function ConnectionBody({
   if (phase === "error") {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-sm leading-6 text-destructive">
-          MIDI access failed{error ? `: ${error}` : "."}
-        </p>
-        <Button type="button" className="h-11 sm:w-fit" onClick={onProbe}>
+        <StatusLine note={{ tone: "error", text: `MIDI access failed${error ? `: ${error}` : "."}` }} />
+        <Button type="button" size="lg" className="sm:w-fit" onClick={onProbe}>
           Try again
         </Button>
       </div>
@@ -437,7 +412,7 @@ function ConnectionBody({
           No MIDI output ports are present. Plug in the ML10X or another interface, then
           check again.
         </p>
-        <Button type="button" variant="outline" className="h-11 sm:w-fit" onClick={onProbe}>
+        <Button type="button" variant="outline" size="lg" className="sm:w-fit" onClick={onProbe}>
           Check ports
         </Button>
       </div>
@@ -457,13 +432,13 @@ function ConnectionBody({
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            className="h-11 sm:w-fit"
+            size="lg" className="sm:w-fit"
             disabled={!outputName}
             onClick={onConnect}
           >
             Connect
           </Button>
-          <Button type="button" variant="outline" className="h-11 sm:w-fit" onClick={onProbe}>
+          <Button type="button" variant="outline" size="lg" className="sm:w-fit" onClick={onProbe}>
             Refresh ports
           </Button>
         </div>
@@ -472,7 +447,7 @@ function ConnectionBody({
   }
 
   return (
-    <Button type="button" variant="outline" className="h-11 sm:w-fit" onClick={onDisconnect}>
+    <Button type="button" variant="outline" size="lg" className="sm:w-fit" onClick={onDisconnect}>
       Disconnect
     </Button>
   );

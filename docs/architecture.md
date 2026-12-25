@@ -56,6 +56,7 @@ src/
     pedal-picker.tsx      # one-line pedal button that opens the assign panel (search, generic photos)
     design-gallery.tsx    # every shared piece in the current skin (/design, dev only)
     save-actions.tsx      # Discard and Save to pedal
+    busy-overlay.tsx      # full-window wait: Connect, saving before close
     ui/                   # Button, Card, Tabs, Select, … rules in design-system.md
   hooks/
     use-web-midi.ts       # MIDIAccess, output select, send (no SysEx here)
