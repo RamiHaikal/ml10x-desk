@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePedal } from "@/components/pedal-connection";
 import { firstWriteAcknowledged } from "@/lib/first-write";
 import { isPedalLibraryDirty, savePedalLibrary, startPedalAutosave, subscribePedals } from "@/lib/pedal-library";
+import { presetNeedsAdvanced, type DeviceMemory } from "@/lib/ml10x-memory";
 import { getPresetDrafts } from "@/lib/preset-drafts";
 import { archivePresetRevision } from "@/lib/preset-revision-store";
 import { isRestoring, setUnsaved, unsavedEntries, type SaveOutcome } from "@/lib/unsaved";
@@ -14,8 +15,13 @@ function presetLabel(draft: { bank: number; preset: number; name: string }) {
   return `Bank ${draft.bank + 1}, preset ${draft.preset}${name ? ` (${name})` : ""}`;
 }
 
-function unsavedLabels() {
-  return [...getPresetDrafts().map(presetLabel), ...unsavedEntries().map((entry) => entry.label)];
+function unsavedLabels(memory: DeviceMemory) {
+  const drafts = getPresetDrafts().map((draft) => {
+    const stored = memory.presets.find((item) => item.bank === draft.bank && item.preset === draft.preset);
+    const converts = stored?.hasBody === true && stored.advanced === false && presetNeedsAdvanced(draft.connections);
+    return `${presetLabel(draft)}${converts ? ", changes from Simple to Advanced" : ""}`;
+  });
+  return [...drafts, ...unsavedEntries().map((entry) => entry.label)];
 }
 
 function localStore() {
@@ -31,12 +37,14 @@ function localStore() {
  * restore is running, and "save it all". A browser tab can only ask in its own words.
  */
 export function CloseGuard() {
-  const { saveDraft, whenIdle } = usePedal();
+  const { memory, saveDraft, whenIdle } = usePedal();
   const photosDirty = useSyncExternalStore(subscribePedals, isPedalLibraryDirty, () => false);
   const [saving, setSaving] = useState<string | null>(null);
   const saveDraftRef = useRef(saveDraft);
+  const memoryRef = useRef(memory);
   useEffect(() => {
     saveDraftRef.current = saveDraft;
+    memoryRef.current = memory;
   });
 
   useEffect(() => startPedalAutosave(), []);
@@ -91,10 +99,10 @@ export function CloseGuard() {
         setSaving(null);
       }
     }
-    window.ml10xDeskCloseState = () => ({ restoring: isRestoring(), unsaved: unsavedLabels() });
+    window.ml10xDeskCloseState = () => ({ restoring: isRestoring(), unsaved: unsavedLabels(memoryRef.current) });
     window.ml10xDeskSaveAll = saveAll;
     const warn = (event: BeforeUnloadEvent) => {
-      if (window.ml10xDesk || (!isRestoring() && unsavedLabels().length === 0)) return;
+      if (window.ml10xDesk || (!isRestoring() && unsavedLabels(memoryRef.current).length === 0)) return;
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);

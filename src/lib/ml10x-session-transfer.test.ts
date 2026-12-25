@@ -223,6 +223,40 @@ describe("backup and restore around an open preset", () => {
   });
 });
 
+describe("a simple save", () => {
+  const DIRECT: Connection[] = [{ from: 0, to: 2, engaged: true, sumSlot: 0 }];
+
+  /** Like the unit: a link into an output comes back flagged as bypassed. */
+  function flagOutputs(slots: Map<number, Slot>) {
+    const set = slots.set.bind(slots);
+    slots.set = (key, slot) =>
+      set(key, {
+        ...slot,
+        fields: slot.fields.map(([id, data]): [number, number[]] =>
+          !slot.advanced && data.length === 3 && (data[1] === 2 || data[1] === 3) ? [id, [data[0] ?? 0, data[1], 1]] : [id, data],
+        ),
+      });
+  }
+
+  it("is saved when the pedal flags a link into an output", async () => {
+    const { session, slots } = await connectedPedal({ 1: { advanced: false, fields: [[32, text("Empty")]] } });
+    flagOutputs(slots);
+    assert.equal(await session.savePreset(0, 1, DIRECT, "Direct"), "saved");
+    assert.deepEqual(slots.get(1)?.fields.find(([id]) => id === 0)?.[1], [0, 2, 1]);
+    const stored = session.memory.presets.find((item) => item.bank === 0 && item.preset === 1);
+    assert.equal(stored?.advanced, false);
+    assert.deepEqual(stored?.connections, DIRECT);
+  });
+
+  it("is still rejected when a loop comes back bypassed", async () => {
+    const { session, slots } = await connectedPedal({ 1: { advanced: false, fields: [[32, text("Empty")]] } });
+    const set = slots.set.bind(slots);
+    slots.set = (key, slot) =>
+      set(key, { ...slot, fields: slot.fields.map(([id, data]): [number, number[]] => [id, data[1] === 4 ? [data[0] ?? 0, 4, 1] : data]) });
+    assert.equal(await session.savePreset(0, 1, CHAIN, "Chain"), "rejected");
+  });
+});
+
 describe("loop bypass between simple and advanced", () => {
   const bypassed: Connection[] = [{ ...CHAIN[0]!, engaged: false }, CHAIN[1]!];
   const split: Connection = { from: 0, to: 3, engaged: true, sumSlot: 0 };

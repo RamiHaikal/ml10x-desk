@@ -30,26 +30,47 @@ function allowMidi() {
   });
 }
 
-function devServerUp() {
+/**
+ * "dev", "other", or "down". The installed app serves on the same port when it
+ * starts first, and a page opened on it syncs this window's board layouts into the
+ * real library. Only `next dev` puts its hot-reload client in the page.
+ */
+function serverKind() {
   const url = new URL(DEV_URL);
   return new Promise((resolve) => {
     const request = http.get(
-      { hostname: url.hostname, port: url.port, path: "/", timeout: 2000 },
+      { hostname: url.hostname, port: url.port, path: "/", timeout: 15000 },
       (response) => {
-        response.resume();
-        resolve(Boolean(response.statusCode && response.statusCode < 500));
+        let html = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk) => {
+          html += chunk;
+        });
+        response.on("error", () => resolve("down"));
+        response.on("end", () => {
+          if (!response.statusCode || response.statusCode >= 500) resolve("down");
+          else resolve(html.includes("hmr-client") ? "dev" : "other");
+        });
       },
     );
-    request.on("error", () => resolve(false));
+    request.on("error", () => resolve("down"));
     request.on("timeout", () => {
       request.destroy();
-      resolve(false);
+      resolve("down");
     });
   });
 }
 
 app.whenReady().then(async () => {
-  if (!(await devServerUp())) {
+  const kind = await serverKind();
+  if (kind === "other") {
+    console.error(
+      `${DEV_URL} is not the dev server. It is probably the installed ML10X Desk, and this window would write to its library. Close that app, then start npm run dev.`,
+    );
+    app.exit(1);
+    return;
+  }
+  if (kind === "down") {
     console.error(`The dev server is not running at ${DEV_URL}. Start it with npm run dev.`);
     app.exit(1);
     return;

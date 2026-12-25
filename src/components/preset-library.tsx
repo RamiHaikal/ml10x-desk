@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "cn";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFirstWriteGate } from "@/components/first-write-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,11 +38,13 @@ import {
   readPresetDraft,
   subscribePresetDrafts,
 } from "@/lib/preset-drafts";
+import { Badge } from "@/components/ui/badge";
 import { StatusLine, type StatusNote } from "./status-line";
 import { usePedal } from "./pedal-connection";
 function presetLine(preset: PresetMemory) {
   const title = preset.name.trim() || `Preset ${preset.preset}`;
-  const mode = preset.advanced ? "Advanced" : preset.connections.length > 0 ? "Simple" : "";
+  // Known only once the preset has been read, so only the open preset shows it.
+  const mode = !preset.hasBody || preset.advanced === null ? "" : preset.advanced ? "Advanced" : "Simple";
   return { title, mode };
 }
 
@@ -277,11 +280,6 @@ function BankPresets({
                           className={cn("size-2 shrink-0 rounded-full", selected ? "bg-primary-foreground" : "bg-primary")}
                         />
                       ) : null}
-                      {line.mode ? (
-                        <span className={cn("shrink-0 text-xs", selected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                          {line.mode}
-                        </span>
-                      ) : null}
                     </button>
                   </li>
                 );
@@ -316,6 +314,8 @@ function PresetConnections({
   // An edit clears a routine line, but not a failed save.
   const clearStatus = () => setStatus((current) => (current?.keep ? current : null));
   const [saving, setSaving] = useState(false);
+  /** The preset whose save is waiting for a yes to becoming advanced. */
+  const [askAdvanced, setAskAdvanced] = useState<string | null>(null);
   const firstWrite = useFirstWriteGate();
   const [savedEpoch, setSavedEpoch] = useState(0);
   const [revisionRefresh, setRevisionRefresh] = useState(0);
@@ -423,6 +423,62 @@ function PresetConnections({
   }
   const preset = openPreset;
   const line = preset ? presetLine(preset) : null;
+  const turnsAdvanced = preset?.hasBody === true && preset.advanced === false && savesAdvanced;
+  const mode = line?.mode ?? "";
+  const openAt = focus;
+
+  function saveOpenPreset() {
+    const replaced = loaded.map((connection) => ({ ...connection }));
+    const replacedName = cleanPresetName(loadedName);
+    const bank = openAt.bank;
+    const presetNumber = openAt.preset;
+    setSaving(true);
+    setStatus(null);
+    const writtenName = cleanPresetName(draftName);
+    void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite(preset, draft, draftBypass)).then((result) => {
+      setSaving(false);
+      // Another preset may have been opened while this one was being written.
+      const stillOpen = slotRef.current === slot;
+      if (result === "saved" || result === "name-rejected" || result === "bypass-rejected") {
+        setSavedEpoch((epoch) => epoch + 1);
+        if (result === "saved" && !stillOpen) dropPresetDraft({ uuid, bank, preset: presetNumber });
+        if (result === "saved" && stillOpen) {
+          setBaseName(writtenName);
+          setDraftName(writtenName);
+        }
+        const wiresChanged = !sameConnections(replaced, draft);
+        const nameChanged = result === "saved" && replacedName !== writtenName;
+        if (wiresChanged || nameChanged) {
+          void archivePresetRevision(bank, presetNumber, replaced, replacedName).then((stored) => {
+            if (stored) setRevisionRefresh((tick) => tick + 1);
+          });
+        }
+      }
+      const failure =
+        result === "saved"
+          ? null
+          : result === "unavailable"
+            ? "Not saved. Connect the pedal and try again."
+            : result === "bypass-rejected"
+              ? "Saved the connections, but the pedal kept its previous bypass."
+              : result === "name-rejected"
+                ? "Saved the connections, but the pedal kept the previous name."
+                : "Not saved. The pedal still has the previous connections.";
+      if (!failure && !stillOpen) return;
+      setStatus(
+        failure
+          ? { tone: "error", text: stillOpen ? failure : `Preset ${presetNumber}: ${failure}`, keep: true }
+          : { tone: "info", text: "Saved to the pedal." },
+      );
+    });
+  }
+
+  /** Turning a preset advanced cannot be undone from the desk, so it is asked first. */
+  function requestSave() {
+    if (turnsAdvanced) setAskAdvanced(slot);
+    else saveOpenPreset();
+  }
+
   const showFocusDetail = focus.phase === "loading" || focus.phase === "error";
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden rounded-xl bg-muted/60 p-5 ring-1 ring-foreground/10">
@@ -430,10 +486,10 @@ function PresetConnections({
         <div>
           <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
             Bank {focus.bank + 1} · Preset {focus.preset}
-            {line?.mode ? ` · ${line.mode}` : ""}
           </p>
           {preset?.hasBody ? (
-            <div className="mt-2 flex w-64 flex-col gap-1">
+            <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2">
+            <div className="flex w-64 flex-col gap-1">
               <div className="flex items-baseline justify-between gap-2">
                 <Label htmlFor={`preset-name-${focus.bank}-${focus.preset}`} className="text-xs text-muted-foreground">
                   Name
@@ -459,6 +515,29 @@ function PresetConnections({
                 }}
               />
             </div>
+            {mode ? (
+              <div data-preset-mode={mode} className="flex min-h-11 max-w-60 flex-col justify-center gap-1">
+                <p className="flex items-center gap-1.5">
+                  <Badge variant={mode === "Advanced" ? "default" : "outline"} className="h-6 px-2.5 text-sm">
+                    {mode}
+                  </Badge>
+                  {turnsAdvanced ? (
+                    <>
+                      <ArrowRight className="size-4 text-muted-foreground" aria-label="changes to" />
+                      <Badge className="h-6 px-2.5 text-sm">Advanced</Badge>
+                    </>
+                  ) : null}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {turnsAdvanced
+                    ? "This wiring needs an advanced preset."
+                    : mode === "Advanced"
+                      ? "Splits and merges allowed."
+                      : "One chain, no splits or merges."}
+                </p>
+              </div>
+            ) : null}
+            </div>
           ) : (
             <h2 className="font-heading text-3xl leading-tight">{line?.title ?? `Preset ${focus.preset}`}</h2>
           )}
@@ -469,51 +548,7 @@ function PresetConnections({
             <Button
               type="button"
               data-save-preset=""
-              onClick={() => firstWrite.guard(() => {
-                const replaced = loaded.map((connection) => ({ ...connection }));
-                const replacedName = cleanPresetName(loadedName);
-                const bank = focus.bank;
-                const presetNumber = focus.preset;
-                setSaving(true);
-                setStatus(null);
-                const writtenName = cleanPresetName(draftName);
-                void memoryRead.savePreset(bank, presetNumber, draft, writtenName, bypassToWrite(preset, draft, draftBypass)).then((result) => {
-                  setSaving(false);
-                  // Another preset may have been opened while this one was being written.
-                  const stillOpen = slotRef.current === slot;
-                  if (result === "saved" || result === "name-rejected" || result === "bypass-rejected") {
-                    setSavedEpoch((epoch) => epoch + 1);
-                    if (result === "saved" && !stillOpen) dropPresetDraft({ uuid, bank, preset: presetNumber });
-                    if (result === "saved" && stillOpen) {
-                      setBaseName(writtenName);
-                      setDraftName(writtenName);
-                    }
-                    const wiresChanged = !sameConnections(replaced, draft);
-                    const nameChanged = result === "saved" && replacedName !== writtenName;
-                    if (wiresChanged || nameChanged) {
-                      void archivePresetRevision(bank, presetNumber, replaced, replacedName).then((stored) => {
-                        if (stored) setRevisionRefresh((tick) => tick + 1);
-                      });
-                    }
-                  }
-                  const failure =
-                    result === "saved"
-                      ? null
-                      : result === "unavailable"
-                        ? "Not saved. Connect the pedal and try again."
-                        : result === "bypass-rejected"
-                          ? "Saved the connections, but the pedal kept its previous bypass."
-                          : result === "name-rejected"
-                            ? "Saved the connections, but the pedal kept the previous name."
-                            : "Not saved. The pedal still has the previous connections.";
-                  if (!failure && !stillOpen) return;
-                  setStatus(
-                    failure
-                      ? { tone: "error", text: stillOpen ? failure : `Preset ${presetNumber}: ${failure}`, keep: true }
-                      : { tone: "info", text: "Saved to the pedal." },
-                  );
-                });
-              })}
+              onClick={() => firstWrite.guard(requestSave)}
               disabled={!dirty || saving}
             >
               {saving ? "Saving…" : "Save to pedal"}
@@ -547,6 +582,37 @@ function PresetConnections({
             ) : null}
           </div>
           {firstWrite.prompt}
+          {askAdvanced === slot && turnsAdvanced && dirty && !saving ? (
+            <div
+              role="alertdialog"
+              aria-labelledby="ask-advanced-title"
+              data-ask-advanced=""
+              className="flex max-w-md flex-col gap-3 rounded-md border border-primary/60 bg-card p-3 text-sm shadow-lg"
+            >
+              <p id="ask-advanced-title" className="font-medium">
+                Change this preset to Advanced?
+              </p>
+              <p className="text-muted-foreground">
+                This wiring has a split, a merge, or a second feed into an output, which a simple preset cannot hold.
+                Advanced presets can only be edited in an editor, not on the pedal, and this desk cannot change one back
+                to Simple.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setAskAdvanced(null);
+                    saveOpenPreset();
+                  }}
+                >
+                  Save as Advanced
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setAskAdvanced(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <StatusLine note={status} />
         </div>
       </div>

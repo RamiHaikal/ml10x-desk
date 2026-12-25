@@ -238,6 +238,15 @@ export function bypassToWrite(
   return bypass !== savedLoopBypass(stored) ? bypass : undefined;
 }
 
+/**
+ * Whether a link counts as engaged. Only a loop can be bypassed. The pedal can
+ * send a simple link into an output back with its bypass flag set, whatever the
+ * save said, so that flag is not compared or shown.
+ */
+export function linkEngaged(connection: Pick<Connection, "to" | "engaged">) {
+  return connection.engaged || !isLoopGroup(connection.to);
+}
+
 /** Loops a simple wiring bypasses. The flag on a link belongs to the loop it feeds. */
 export function linkBypass(connections: readonly Connection[]) {
   return connections.reduce(
@@ -398,7 +407,7 @@ export function connectionFromAdvancedField(fieldId: number, source: number): Co
 export function sameConnectionSet(left: readonly Connection[], right: readonly Connection[]) {
   if (left.length !== right.length) return false;
   const key = (connection: Connection) =>
-    `${connection.from}:${connection.to}:${connection.engaged ? 1 : 0}:${connectionSumSlot(connection)}`;
+    `${connection.from}:${connection.to}:${linkEngaged(connection) ? 1 : 0}:${connectionSumSlot(connection)}`;
   const counts = new Map<string, number>();
   for (const connection of left) {
     const id = key(connection);
@@ -579,7 +588,7 @@ export function replaceConnection<T extends readonly Connection[]>(
   const current = connections[index];
   const next = normalizedConnection({
     ...connection,
-    engaged: connection.engaged ?? current.engaged,
+    engaged: linkEngaged({ to: connection.to, engaged: connection.engaged ?? current.engaged }),
   });
   if (!next) return connections;
   const rest = withoutConnection(connections, index);
@@ -636,7 +645,7 @@ export function buildPreset(preset: PresetMemory) {
     if (!used.has(group)) addField(payload, group, [group, 127]);
   }
   for (const connection of preset.connections) {
-    const flag = connection.engaged ? 0 : 1;
+    const flag = linkEngaged(connection) ? 0 : 1;
     const from = connection.from & 0x7f;
     const to = connection.to & 0x7f;
     addField(payload, from === 1 ? 0 : from, [from, to, flag]);
@@ -885,7 +894,7 @@ function rememberConnections(preset: PresetMemory, fields: SysexField[], advance
     const connection: Connection = {
       from: field.data[0],
       to: field.data[1],
-      engaged: field.data[2] !== 1,
+      engaged: linkEngaged({ to: field.data[1], engaged: field.data[2] !== 1 }),
     };
     if (isOutputGroup(connection.to)) connection.sumSlot = 0;
     connections.push(connection);
