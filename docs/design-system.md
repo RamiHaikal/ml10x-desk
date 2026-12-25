@@ -37,8 +37,4 @@ A skin sets tokens and styles pieces by `data-slot`. It should not need to know 
 
 ## Lint
 
-`npm run lint` fails on pixel text sizes, `dark:` classes, and browser checkboxes. Files not moved over yet are listed as `notMovedYet` in `eslint.config.mjs`. Take a file off that list when its screen moves; do not add one.
-
-## Moving the screens over
-
-Done: App settings, Connect, Controller settings, Edit presets. Next: the board (`connection-board.tsx`, `jack-card.tsx`).
+`npm run lint` fails on pixel text sizes, `dark:` classes, and browser checkboxes. No screen is exempt.

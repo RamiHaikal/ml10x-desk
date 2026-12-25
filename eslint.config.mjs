@@ -3,12 +3,6 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import reactHooks from "eslint-plugin-react-hooks";
 
-// Screens still to move to docs/design-system.md. Remove a file when it moves; do not add one.
-const notMovedYet = [
-  "src/components/connection-board.tsx",
-  "src/components/jack-card.tsx",
-];
-
 const inClasses = (pattern, message) => [
   { selector: `Literal[value=/${pattern}/]`, message },
   { selector: `TemplateElement[value.raw=/${pattern}/]`, message },
@@ -42,7 +36,6 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/**/*.tsx"],
-    ignores: notMovedYet,
     rules: {
       "no-restricted-syntax": [
         "error",

@@ -140,7 +140,7 @@ export function JackCard({
     >
       {traceRole ? (
         <span
-          className={`pointer-events-none absolute -top-2.5 left-1/2 z-30 -translate-x-1/2 rounded-full px-1.5 py-px text-[9px] font-semibold tracking-wide whitespace-nowrap ${
+          className={`pointer-events-none absolute -top-2.5 left-1/2 z-30 -translate-x-1/2 rounded-full px-1.5 py-px text-2xs font-semibold tracking-wide whitespace-nowrap ${
             traceRole === "to"
               ? "bg-trace-to text-trace-to-foreground"
               : traceRole === "both"
@@ -192,10 +192,10 @@ export function JackCard({
               {sumMark(1, "top-[36%]")}
               {sumMark(0, "top-[64%]")}
               {sumMark(1, "top-[82%]")}
-              <span className="pointer-events-none absolute top-[27%] left-5 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+              <span className="pointer-events-none absolute top-[27%] left-5 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
                 L
               </span>
-              <span className="pointer-events-none absolute top-[73%] left-5 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+              <span className="pointer-events-none absolute top-[73%] left-5 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
                 R
               </span>
             </>
@@ -213,18 +213,18 @@ export function JackCard({
             {dot("out", node.ringGroup, "Connect from right", "top-[68%]")}
             {isInputGroup(node.tipGroup) ? null : (
               <>
-                <span className="pointer-events-none absolute top-[32%] left-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+                <span className="pointer-events-none absolute top-[32%] left-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
                   L
                 </span>
-                <span className="pointer-events-none absolute top-[68%] left-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+                <span className="pointer-events-none absolute top-[68%] left-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
                   R
                 </span>
               </>
             )}
-            <span className="pointer-events-none absolute top-[32%] right-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+            <span className="pointer-events-none absolute top-[32%] right-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
               L
             </span>
-            <span className="pointer-events-none absolute top-[68%] right-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-[9px] leading-none font-semibold">
+            <span className="pointer-events-none absolute top-[68%] right-1 z-10 -translate-y-1/2 rounded-sm bg-card/90 px-0.5 text-2xs leading-none font-semibold">
               R
             </span>
           </>
@@ -236,7 +236,7 @@ export function JackCard({
             {pedals.map((pedal, index) => (
               <span key={`${pedal.id}-${index}`} className="flex items-center gap-0.5">
                 {index > 0 ? (
-                  <span className="text-[10px] text-muted-foreground" aria-hidden="true">
+                  <span className="text-2xs text-muted-foreground" aria-hidden="true">
                     ›
                   </span>
                 ) : null}
@@ -245,7 +245,7 @@ export function JackCard({
             ))}
           </span>
           {showName ? (
-            <span className="absolute inset-x-0 bottom-0 truncate bg-card/90 px-1 text-center text-[10px] leading-4">{name}</span>
+            <span className="absolute inset-x-0 bottom-0 truncate bg-card/90 px-1 text-center text-2xs leading-4">{name}</span>
           ) : null}
         </span>
       ) : (

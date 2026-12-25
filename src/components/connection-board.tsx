@@ -11,7 +11,10 @@ import {
   type ReactNode,
 } from "react";
 import { Redo2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ListRow } from "@/components/ui/list-row";
+import { Panel } from "@/components/ui/panel";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -1650,7 +1653,7 @@ export function ConnectionBoard({
           className={`flex h-full w-fit min-w-[8.5rem] max-w-[13rem] shrink-0 flex-col overflow-hidden rounded-xl bg-muted/40 ring-1 ${benchHot ? "ring-2 ring-primary" : "ring-foreground/10"}`}
         >
           <div className="shrink-0 border-b border-foreground/10 px-2 py-2">
-            <h3 className="text-sm font-medium">Reserve bench</h3>
+            <h3 data-slot="section-heading" className="font-heading text-sm font-semibold">Reserve bench</h3>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {benchNodes.length === 0 ? null : (
@@ -1812,7 +1815,7 @@ export function ConnectionBoard({
                           type="button"
                           data-remove-connection={index}
                           aria-label={`Remove ${connectorName(connectors, connection.from)} to ${connectorName(connectors, connection.to)}`}
-                          className={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-card text-xs leading-none ring-1 ring-foreground/30 ${index === selectedWire ? "z-30" : "z-20"} ${visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
+                          className={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-card text-xs leading-none ring-1 ring-foreground/30 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${index === selectedWire ? "z-30" : "z-20"} ${visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`}
                           style={{ left: drawn.mid.x, top: drawn.mid.y }}
                           onPointerEnter={() => showArrow(index)}
                           onPointerLeave={hideArrow}
@@ -1829,7 +1832,7 @@ export function ConnectionBoard({
                 {traced && tracedDrawn ? (
                   <span
                     data-traced-label=""
-                    className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-full bg-card px-2 py-0.5 text-[10px] font-medium whitespace-nowrap shadow-sm ring-1 ring-foreground/15"
+                    className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-full bg-card px-2 py-0.5 text-2xs font-medium whitespace-nowrap shadow-sm ring-1 ring-foreground/15"
                     style={{ left: tracedDrawn.mid.x, top: tracedDrawn.mid.y - 16 }}
                   >
                     <span className="text-trace-from">{tracedFrom}</span>
@@ -1852,15 +1855,17 @@ export function ConnectionBoard({
           </div>
         </div>
         {selectedNode ? (
-          <aside
+          <Panel
+            tone="floating"
+            role="complementary"
             data-pedal-panel=""
             aria-label={`Connections for ${selectedTitle}`}
-            className="absolute top-2 right-2 bottom-2 z-30 flex w-72 flex-col overflow-hidden rounded-xl bg-card shadow-lg ring-1 ring-foreground/10"
+            className="absolute top-2 right-2 bottom-2 z-30 flex w-72 flex-col overflow-hidden"
           >
             <div className="flex shrink-0 items-start justify-between gap-2 border-b border-foreground/10 px-3 py-2">
               <div className="min-w-0">
-                <h3 className="truncate text-sm font-medium">{selectedTitle}</h3>
-                <p className="text-[10px] text-muted-foreground">
+                <h3 className="truncate font-heading text-base font-semibold">{selectedTitle}</h3>
+                <p className="text-xs text-muted-foreground">
                   {`${incoming.length + outgoing.length} connection${incoming.length + outgoing.length === 1 ? "" : "s"}`}
                 </p>
                 {selectedJackIds.length > 0 ? (
@@ -1912,7 +1917,8 @@ export function ConnectionBoard({
               ).map(([heading, rows, direction]) => (
                 <section key={heading} className={direction === "from" ? "mt-3" : ""}>
                   <h4
-                    className={`px-3 py-2 text-base font-semibold ${
+                    data-slot="section-heading"
+                    className={`px-3 py-2 font-heading text-sm font-semibold ${
                       direction === "to" ? "bg-trace-to/15 text-trace-to" : "bg-trace-from/15 text-trace-from"
                     }`}
                   >
@@ -1932,13 +1938,13 @@ export function ConnectionBoard({
                             key={`${direction}-${index}`}
                             className={`flex items-start hover:bg-muted ${active ? "bg-muted" : ""}`}
                           >
-                            <button
+                            <ListRow
                               type="button"
                               data-pedal-connection={index}
                               data-direction={direction}
                               data-duplicate={duplicate ? "true" : undefined}
                               aria-pressed={active}
-                              className="flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-1.5 text-left"
+                              className="flex-1 flex-col items-start gap-0.5 rounded-none px-3"
                               onClick={() => setSelectedWire(index)}
                             >
                               <span className="flex items-center gap-1.5">
@@ -1946,22 +1952,19 @@ export function ConnectionBoard({
                                   {copy.title}
                                 </span>
                                 {duplicate ? (
-                                  <span
-                                    data-duplicate-chip=""
-                                    className="rounded-full bg-destructive/15 px-1.5 py-px text-[9px] font-semibold tracking-wide text-destructive uppercase"
-                                  >
+                                  <Badge data-duplicate-chip="" size="xs" variant="destructive">
                                     Duplicate
-                                  </span>
+                                  </Badge>
                                 ) : null}
                               </span>
-                              <span className="text-[10px] text-muted-foreground">{copy.detail}</span>
-                            </button>
+                              <span className="text-xs text-muted-foreground">{copy.detail}</span>
+                            </ListRow>
                             {onRemove ? (
                               <button
                                 type="button"
                                 data-remove-panel-connection={index}
                                 aria-label={removeLabel}
-                                className="mt-1.5 mr-2 flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                                className="mt-1.5 mr-2 flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-destructive/15 hover:text-destructive outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                                 onClick={() => {
                                   if (onRemove(index)) connectionEdit.current = true;
                                 }}
@@ -1977,12 +1980,12 @@ export function ConnectionBoard({
                 </section>
               ))}
             </div>
-          </aside>
+          </Panel>
         ) : null}
       </div>
       {liftedNode && benchLift ? (
         <div
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 opacity-90"
+          className="pointer-events-none fixed z-dialog -translate-x-1/2 -translate-y-1/2 opacity-90"
           style={{ left: benchLift.x, top: benchLift.y }}
         >
           {renderCard(liftedNode, { absolute: false, ports: false })}
